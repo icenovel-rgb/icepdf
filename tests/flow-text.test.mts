@@ -2,7 +2,7 @@
  * 밑줄 글 문단 잇기(flowText) + 쪽을 넘는 끌기 나누기(dragParts·buildSelection) 단위 검증.
  * 줄 위치는 손으로 만든 가짜 줄 — 실제 PDF·EPUB은 page-layout.test.mts에서.
  */
-import { flowText, isParagraphBreak, joinLines, type FlowLine } from '../src/shared/flow-text'
+import { flowText, isParagraphBreak, joinLines, typicalPitch, type FlowLine } from '../src/shared/flow-text'
 import { buildSelection, dragParts, selectionFlowText, MAX_SPAN_PAGES } from '../src/renderer/src/lib/selection'
 import type { Rect, SelectionResult } from '../src/shared/types'
 
@@ -33,15 +33,15 @@ check('짧게 끝난 줄 다음 = 문단 끝', isParagraphBreak(line('가', { ri
 check('글자 몇 개 덜 찬 줄은 같은 문단 (3em 이내)', !isParagraphBreak(line('가', { right: 550 - 2.5 * EM }), line('나', { y: 116 }), 'pdf'))
 check('다음 줄 들여쓰기 = 새 문단', isParagraphBreak(line('가'), line('나', { y: 116, left: 50 + 1.5 * EM }), 'pdf'))
 check('너무 깊은 들여쓰기는 문단 판정에 안 씀', !isParagraphBreak(line('가'), line('나', { y: 116, left: 50 + 10 * EM }), 'pdf'))
-check('EPUB 블록이 바뀌면 = 새 문단', isParagraphBreak(line('가', { block: 0 }), line('나', { block: 1, y: 140 }), 'epub'))
+check('블록이 바뀌고 줄 간격이 벌어지면 새 문단 (EPUB 문단 여백)', isParagraphBreak(line('가', { block: 0 }), line('나', { block: 1, y: 140 }), 'epub'))
 check(
   'PDF 블록이 바뀌어도 줄 간격 그대로·꽉 찬 줄이면 같은 문단',
-  !isParagraphBreak(line('가', { block: 0 }), line('나', { block: 1, y: 116 }), 'pdf')
+  !isParagraphBreak(line('가', { block: 0 }), line('나', { block: 1, y: 116 }))
 )
 check('PDF 블록이 바뀌고 줄 간격이 벌어지면 새 문단', isParagraphBreak(line('가', { block: 0 }), line('나', { block: 1, y: 140 }), 'pdf'))
 check(
   '쪽이 넘어가도 꽉 찬 줄이면 같은 문단',
-  !isParagraphBreak(line('가', { page: 0, y: 700 }), line('나', { page: 1, y: 80, block: 0 }), 'pdf')
+  !isParagraphBreak(line('가', { page: 0, y: 700 }), line('나', { page: 1, y: 80, block: 0 }))
 )
 
 // ── 이어 붙이기 띄어쓰기 ──
@@ -50,7 +50,7 @@ check('영어는 띄어 씀', joinLines('the quick', full, 'brown fox', 'pdf') =
 check('줄 끝 공백이 있으면 하나만', joinLines('나는 ', full, '  너를', 'pdf') === '나는 너를')
 check('PDF 한글 꽉 찬 줄 = 글자 단위로 끊긴 것 → 붙임', joinLines('핵심 기능', full, '과 한글', 'pdf') === '핵심 기능과 한글')
 check('PDF 한글 덜 찬 줄 = 낱말 사이 → 띄움', joinLines('첫눈을', line('x', { right: 550 - 2 * EM }), '기다렸다', 'pdf') === '첫눈을 기다렸다')
-check('EPUB 한글은 띄움 (낱말 사이에서만 줄을 바꾼다)', joinLines('첫눈을', full, '기다렸다', 'epub') === '첫눈을 기다렸다')
+check('EPUB도 꽉 찬 한글 줄은 붙임 (mupdf는 CSS와 상관없이 글자 사이에서 끊는다 — 원문을 못 찾을 때만 쓰임)', joinLines('신통방통하', full, '다', 'epub') === '신통방통하다')
 check('한자·가나는 붙임', joinLines('東京', full, '大学', 'pdf') === '東京大学' && joinLines('ありが', full, 'とう', 'epub') === 'ありがとう')
 check('하이픈 끝은 붙임', joinLines('well-', full, 'known', 'pdf') === 'well-known')
 check('소프트 하이픈은 지우고 붙임', joinLines('infor­', full, 'mation', 'pdf') === 'information')
@@ -76,6 +76,36 @@ check(
 check('빈 줄·앞뒤 공백은 버림', flowText([line('  가나 '), line('   ', { y: 116 }), line('다라', { y: 132 })], 'epub') === '가나 다라')
 check('여러 칸 공백은 하나로', flowText([line('가   나')], 'pdf') === '가 나')
 check('줄이 없으면 빈 글', flowText([], 'pdf') === '')
+
+// ── 줄마다 블록이 따로인 책 (줄 간격 1.9em — 세이노의 가르침) — 블록 대신 열(frame)로 판단 ──
+const FRAME: Rect = [56, 0, 424, 680]
+const solo = (text: string, y: number, o: { left?: number; right?: number } = {}): FlowLine => ({
+  page: 0,
+  block: y, // 줄마다 다른 블록
+  text,
+  box: [o.left ?? 56, y, o.right ?? 424, y + 21],
+  blockBox: [o.left ?? 56, y, o.right ?? 424, y + 21],
+  blockLines: 1,
+  frame: FRAME,
+  em: 14
+})
+const seino = flowText([
+  solo('“최근에 오퍼상에 대해 공부한 적 있니? 무역업무 관련 서적', 178, { left: 70 }),
+  solo('을 읽었거나 학원에 다닌 적 있니?”', 204, { right: 260 }),
+  solo('“아니, 이제 해야겠지, 뭐.”', 231, { left: 70, right: 225 }),
+  solo('여기까지 이야기를 하고 나서 나는 식사를 중단하고 수저를', 258, { left: 70 }),
+  solo('팽개치다시피 내려놓았다.', 284, { right: 209 }),
+  solo('“야, 이 10새끼야. 내 이야기 똑바로 들어라. 나는 너 같은 새', 311, { left: 70 }),
+  solo('끼가 제일 싫다.', 337)
+])
+check(
+  '줄마다 블록이어도 문단만 줄바꿈 (들여쓴 줄·짧은 줄 기준)',
+  seino ===
+    '“최근에 오퍼상에 대해 공부한 적 있니? 무역업무 관련 서적을 읽었거나 학원에 다닌 적 있니?”\n“아니, 이제 해야겠지, 뭐.”\n여기까지 이야기를 하고 나서 나는 식사를 중단하고 수저를팽개치다시피 내려놓았다.\n“야, 이 10새끼야. 내 이야기 똑바로 들어라. 나는 너 같은 새끼가 제일 싫다.',
+  JSON.stringify(seino)
+)
+check('평소 줄 간격 = 가운데값', typicalPitch([solo('a', 0), solo('b', 26), solo('c', 52), solo('d', 100)]) === 26)
+check('두 줄뿐이면 평소 줄 간격 모름', typicalPitch([solo('a', 0), solo('b', 26)]) === null)
 
 // ── 쪽을 넘는 끌기 → 쪽별 요청 ──
 const pages = Array.from({ length: 40 }, () => ({ width: 600, height: 800 }))
@@ -110,7 +140,7 @@ const r = (quads: number, text: string, lines: FlowLine[] = []): SelectionResult
 })
 const sel = buildSelection(
   [
-    { page: 2, result: r(1, '첫 쪽 끝', [line('첫 쪽 끝', { page: 2, y: 700 })]) },
+    { page: 2, result: r(1, '첫 쪽 끝', [line('첫 쪽 끝', { page: 2, y: 700, right: 550 - 2 * EM })]) },
     { page: 3, result: r(0, '') },
     { page: 4, result: r(1, '다음 쪽', [line('다음 쪽', { page: 4, y: 80 })]) }
   ],

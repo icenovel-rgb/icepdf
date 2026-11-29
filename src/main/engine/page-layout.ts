@@ -17,7 +17,7 @@ interface LayoutChar {
   x1: number
 }
 
-interface LayoutLine {
+export interface LayoutLine {
   block: number
   box: Rect
   em: number
@@ -33,6 +33,29 @@ export interface PageLayout {
   height: number
   lines: LayoutLine[]
   blocks: LayoutBlock[]
+  /** 줄마다 그 줄이 속한 열의 양 끝 (lines와 같은 순서) */
+  frames: Rect[]
+}
+
+/** 같은 열로 보는 왼쪽 끝 차이 (글자 크기 배수 — 첫 줄 들여쓰기를 품는다) */
+const FRAME_LEFT_EM = 3
+/** 열 오른쪽 끝 = 같은 열 줄들의 오른쪽 끝 중 이 백분위 (제목처럼 튀는 긴 줄 하나에 끌려가지 않게) */
+const FRAME_RIGHT_PCT = 0.75
+
+/**
+ * 줄마다 열(frame) — 왼쪽 끝이 비슷하고 가로로 겹치는 줄들의 왼쪽 최소·오른쪽 75% 지점.
+ * 줄 간격이 넓은 책은 mupdf가 줄마다 블록을 따로 만들어 블록 상자로는 줄 끝·들여쓰기를 못 잰다.
+ */
+export function lineFrames(lines: LayoutLine[]): Rect[] {
+  return lines.map((l) => {
+    const em = l.em || l.box[3] - l.box[1]
+    const peers = lines.filter(
+      (o) => Math.abs(o.box[0] - l.box[0]) <= FRAME_LEFT_EM * em && o.box[2] > l.box[0] && o.box[0] < l.box[2]
+    )
+    const rights = peers.map((o) => o.box[2]).sort((a, b) => a - b)
+    const right = Math.max(l.box[2], rights[Math.floor((rights.length - 1) * FRAME_RIGHT_PCT)] ?? l.box[2])
+    return [Math.min(...peers.map((o) => o.box[0])), l.box[1], right, l.box[3]]
+  })
 }
 
 /** 머리말·꼬리말로 보는 쪽 위·아래 띠 (쪽 높이 비율) */
@@ -74,7 +97,7 @@ export function pageLayout(st: mupdf.StructuredText, height: number): PageLayout
       line = null
     }
   })
-  return { height, lines, blocks }
+  return { height, lines, blocks, frames: lineFrames(lines) }
 }
 
 /** 위·아래 띠 안에 따로 떨어져 있는 짧은 블록 = 머리말·꼬리말 */
@@ -143,7 +166,7 @@ export function selectLines(
   })
   const boxes = keptQuads.map(quadBox)
   const lines: FlowLine[] = []
-  for (const l of layout.lines) {
+  for (const [idx, l] of layout.lines.entries()) {
     if (dropped.has(l.block)) continue
     // 이 줄에 걸친 쿼드만 — 줄 간격이 좁아 위아래 쿼드가 겹쳐도 옆 줄 글자를 끌어오지 않게
     const mine = boxes.filter((b) => {
@@ -162,7 +185,9 @@ export function selectLines(
       text,
       box: l.box,
       blockBox: layout.blocks[l.block]?.box ?? l.box,
-      em: l.em || l.box[3] - l.box[1]
+      em: l.em || l.box[3] - l.box[1],
+      blockLines: layout.blocks[l.block]?.lines ?? 1,
+      frame: layout.frames[idx] ?? l.box
     })
   }
   return { quads: keptQuads, lines }

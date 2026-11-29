@@ -7,6 +7,7 @@ import { renderTextToPng, type TextStyle } from './textrender'
 import { parsePageSpec } from './print'
 import {
   addNoteFromSelection,
+  selectionParagraph,
   eraseNoteAt,
   initReading,
   loadNotes,
@@ -808,9 +809,11 @@ export async function ocrPageRange(spec: string): Promise<void> {
   await ocrPages(valid)
 }
 
+/** 선택 복사 — 밑줄과 같은 문단 글 (EPUB 원문 / PDF 화면 줄바꿈 이음) */
 export async function copySelection(): Promise<void> {
   const s = store()
-  if (!s.selection?.text) return
-  await navigator.clipboard.writeText(s.selection.text)
+  if (!s.selection?.text || !s.info) return
+  const { text } = await selectionParagraph(s.activeDocId, s.selection, s.info.kind).catch(() => ({ text: s.selection?.text ?? '' }))
+  await navigator.clipboard.writeText(text)
   s.showToast('선택한 텍스트를 복사했습니다')
 }

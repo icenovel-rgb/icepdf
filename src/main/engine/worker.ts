@@ -38,6 +38,7 @@ import {
 } from '../../shared/reading'
 import type { TextAnchor } from '../../shared/anchor'
 import { pageLayout, selectionEnds, selectLines, type MarginTrim, type PageLayout } from './page-layout'
+import { epubBookText, findSourceText, type BookText } from './epub-source'
 
 interface DocState extends EngineDoc {
   path: string | null
@@ -53,6 +54,8 @@ interface DocState extends EngineDoc {
   layoutCache: Map<number, PageLayout>
   /** EPUB 원본 바이트 — 테마를 바꾸면 이걸로 다시 연다 (PDF는 null) */
   bytes: Uint8Array | null
+  /** EPUB 원문 (밑줄 글을 책에 쓰인 그대로 얻기) — 처음 필요할 때 만든다. 못 읽으면 null */
+  source?: BookText | null
   /** 인쇄용 원래 색 사본 (다크·세피아로 읽는 중 인쇄할 때만 만든다) */
   plain: { doc: mupdf.Document; fontSize: number | null } | null
 }
@@ -331,6 +334,20 @@ function layoutOf(docId: number, page: number): PageLayout {
   return layout
 }
 
+/** EPUB 원문 — 글자 크기·글꼴·테마로 다시 열어도 내용은 같으므로 문서마다 한 번만 만든다 */
+function bookSource(st: DocState): BookText | null {
+  if (st.kind !== 'epub' || !st.bytes) return null
+  if (st.source === undefined) {
+    try {
+      st.source = epubBookText(st.bytes)
+    } catch (err) {
+      console.warn('EPUB 원문을 읽지 못해 줄 위치로 문단을 잇습니다:', err)
+      st.source = null
+    }
+  }
+  return st.source
+}
+
 function getStructuredText(docId: number, page: number): mupdf.StructuredText {
   const st = requireState(docId)
   const cached = st.stCache.get(page)
@@ -436,6 +453,16 @@ const ops: Record<string, (docId: number, args: any) => unknown> = {
     const st = requireState(docId)
     const parts = args.parts ?? (args.page !== undefined && args.quads ? [{ page: args.page, quads: args.quads }] : [])
     return anchorForParts((p) => textOf(st, p), (p) => charsOf(st, p), st.doc.countPages(), parts)
+  },
+
+  /**
+   * 앵커 → 책에 쓰인 그대로의 글 (EPUB — 문단은 줄바꿈 하나, 띄어쓰기는 원문대로).
+   * 못 찾으면 그 자리 null — 렌더러가 줄 위치로 잇는다. PDF는 모두 null.
+   */
+  sourceTexts(docId, { anchors }: { anchors: TextAnchor[] }) {
+    const list = Array.isArray(anchors) ? anchors : []
+    const book = bookSource(requireState(docId))
+    return list.map((a) => (book && a && typeof a.exact === 'string' ? findSourceText(book, a) : null))
   },
 
   /** 저장된 앵커들을 현재 레이아웃에서 찾아 쪽별 사각형으로 (EPUB) */

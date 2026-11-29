@@ -66,7 +66,7 @@ export default function SelectionPopup({ quads, zoom, pageWidth }: Props): React
       <button className="sel-btn" title="복사 (Ctrl+C)" onClick={() => void copySelection()}>
         <Icon name="copy" size={16} />
       </button>
-      <button className="sel-btn sel-card" title="문장 카드 이미지 만들기" onClick={() => openCardFromSelection()}>
+      <button className="sel-btn sel-card" title="문장 카드 이미지 만들기" onClick={() => void openCardFromSelection()}>
         <Icon name="quote" size={16} />
       </button>
     </div>

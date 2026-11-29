@@ -1,5 +1,5 @@
 /**
- * 문장 카드 배경 프리셋 — 이미지 40장은 gpt-image(codex)로 만든 배경(1024×1536, 가운데에 문장 여백),
+ * 문장 카드 배경 프리셋 — 이미지 50장은 gpt-image(codex)로 만든 배경(1024×1536, 가운데에 문장 여백),
  * 나머지는 단색. ink=어울리는 글자색, shade=글자가 잘 보이게 덮는 막.
  */
 import paperCream from '../assets/cards/paper-cream.jpg'
@@ -43,6 +43,17 @@ import candlelight from '../assets/cards/candlelight.jpg'
 import cityBokeh from '../assets/cards/city-bokeh.jpg'
 import aurora from '../assets/cards/aurora.jpg'
 import nebula from '../assets/cards/nebula.jpg'
+// v2.0 추가 10장 — 동백·매화·한옥·수국·연꽃·은행잎·물안개·윤슬·풍등·눈 오는 밤
+import camellia from '../assets/cards/camellia.jpg'
+import plumInk from '../assets/cards/plum-ink.jpg'
+import hanokWindow from '../assets/cards/hanok-window.jpg'
+import hydrangea from '../assets/cards/hydrangea.jpg'
+import lotusPond from '../assets/cards/lotus-pond.jpg'
+import ginkgo from '../assets/cards/ginkgo.jpg'
+import mistyLake from '../assets/cards/misty-lake.jpg'
+import seaGlitter from '../assets/cards/sea-glitter.jpg'
+import skyLanterns from '../assets/cards/sky-lanterns.jpg'
+import snowLamp from '../assets/cards/snow-lamp.jpg'
 
 export interface CardBackground {
   id: string
@@ -78,6 +89,13 @@ export const CARD_BACKGROUNDS: CardBackground[] = [
   { id: 'cloud-sky', label: '뭉게구름', src: cloudSky, color: '#a1c4e2', ink: '#1f3550', shade: 0 },
   { id: 'wheat-field', label: '황금 들판', src: wheatField, color: '#e0a67e', ink: '#3a2212', shade: 0 },
   { id: 'frost-window', label: '성에 낀 창', src: frostWindow, color: '#8f9cb2', ink: '#1f2a3a', shade: 0.2 },
+  { id: 'camellia', label: '동백꽃', src: camellia, color: '#eeeef2', ink: '#3a2b2e', shade: 0 },
+  { id: 'plum-ink', label: '매화 수묵', src: plumInk, color: '#ecd6b6', ink: '#2f2a26', shade: 0 },
+  { id: 'hanok-window', label: '한옥 창호', src: hanokWindow, color: '#e8d2ad', ink: '#3e2c1c', shade: 0 },
+  { id: 'hydrangea', label: '수국', src: hydrangea, color: '#dfe6f0', ink: '#2c3550', shade: 0.1 },
+  { id: 'lotus-pond', label: '연꽃 연못', src: lotusPond, color: '#d6e2da', ink: '#24382d', shade: 0.1 },
+  { id: 'ginkgo', label: '은행잎 길', src: ginkgo, color: '#c79051', ink: '#2e1d0c', shade: 0 },
+  { id: 'misty-lake', label: '물안개 호수', src: mistyLake, color: '#a9aab4', ink: '#262a36', shade: 0.15 },
   { id: 'linen-gray', label: '리넨', src: linenGray, color: '#c9c9c9', ink: '#262626', shade: 0.12 },
   { id: 'teal-water', label: '청록 바다', src: tealWater, color: '#1fb3a6', ink: '#ffffff', shade: 0.22 },
   { id: 'lavender-field', label: '라벤더', src: lavenderField, color: '#9a7cc0', ink: '#fffaf4', shade: 0.2 },
@@ -96,6 +114,9 @@ export const CARD_BACKGROUNDS: CardBackground[] = [
   { id: 'city-bokeh', label: '도시 야경', src: cityBokeh, color: '#212a38', ink: '#f3efe6', shade: 0 },
   { id: 'aurora', label: '오로라', src: aurora, color: '#153941', ink: '#eef6f4', shade: 0 },
   { id: 'nebula', label: '성운', src: nebula, color: '#1a1a34', ink: '#f1eefa', shade: 0 },
+  { id: 'sea-glitter', label: '바다 윤슬', src: seaGlitter, color: '#94aea8', ink: '#ffffff', shade: 0.28 },
+  { id: 'sky-lanterns', label: '풍등', src: skyLanterns, color: '#7a5a90', ink: '#fff8f0', shade: 0.15 },
+  { id: 'snow-lamp', label: '눈 오는 밤', src: snowLamp, color: '#1d2230', ink: '#f3efe6', shade: 0 },
   { id: 'solid-white', label: '흰색', color: '#ffffff', ink: '#222222', shade: 0 },
   { id: 'solid-ivory', label: '아이보리', color: '#f6f1e7', ink: '#3b3229', shade: 0 },
   { id: 'solid-charcoal', label: '차콜', color: '#2b2b2e', ink: '#f2f2f2', shade: 0 },

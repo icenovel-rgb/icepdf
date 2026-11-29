@@ -2,7 +2,7 @@
  * 문장 카드 편집 창 — 배경(이미지 20장 + 단색)·비율·글꼴·크기·정렬·글자색·막·출처(정렬·줄표 따로)를
  * 고르면 미리보기가 바로 바뀌고, PNG로 저장하거나 클립보드에 복사한다. 고른 꾸밈은 다음에도 기억한다.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import {
   CARD_ALIGNS,
@@ -82,8 +82,8 @@ export default function QuoteCardModal(): React.JSX.Element | null {
   const [loaded, setLoaded] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  // 새 문장으로 열릴 때 내용만 바꾸고 고른 꾸밈은 유지
-  useEffect(() => {
+  // 새 문장으로 열릴 때 내용만 바꾸고 고른 꾸밈은 유지 — 그리기 전에 바꿔 지난 문장이 잠깐 보이지 않게
+  useLayoutEffect(() => {
     if (!draft) return
     setText(draft.text)
     setSource(draft.source ? `『${draft.source}』` : '')

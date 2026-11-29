@@ -9,6 +9,7 @@ import * as mupdf from 'mupdf'
 import { marginBlocks, pageLayout, selectionEnds, selectLines } from '../src/main/engine/page-layout'
 import { addPdfHighlight, anchorForParts, contentsOnFirstOnly, deletePdfHighlight, listPdfHighlights, pageText, resolveNotes } from '../src/main/engine/notes'
 import { openEngineDoc } from '../src/main/engine/open'
+import { epubBookText, findSourceText } from '../src/main/engine/epub-source'
 import { flowText } from '../src/shared/flow-text'
 import type { MarginTrim, Quad } from '../src/shared/types'
 
@@ -51,7 +52,13 @@ const epub = openEngineDoc(path.join(root, 'samples', 'sample.epub'), readFileSy
 const es = select(epub, 1, [0, 0], [480, 680])
 const eText = flowText(es.lines, 'epub')
 const eParas = eText.split('\n')
-check('EPUB 문단 안 줄바꿈은 띄어 씀', eParas[0] === '차가운 바람이 마을을 휘감았다. 아이는 창밖을 바라보며 첫눈을 기다렸다 (12번째 문단) Snowflake 펭귄.', eParas[0])
+const sampleBook = epubBookText(readFileSync(path.join(root, 'samples', 'sample.epub')))
+const eTextOf = (p: number): string => (p >= 0 && p < epub.countPages() ? pageText(epub.loadPage(p).toStructuredText('preserve-whitespace')).text : '')
+const eCharsOf = (p: number) => (p >= 0 && p < epub.countPages() ? pageText(epub.loadPage(p).toStructuredText('preserve-whitespace')) : null)
+const eAnchor = anchorForParts(eTextOf, eCharsOf, epub.countPages(), [{ page: 1, quads: es.quads }])
+const eSource = eAnchor ? findSourceText(sampleBook, eAnchor) : null
+check('EPUB은 원문으로 — 문단 안 띄어쓰기 그대로', eSource?.split('\n')[0] === '차가운 바람이 마을을 휘감았다. 아이는 창밖을 바라보며 첫눈을 기다렸다 (12번째 문단) Snowflake 펭귄.', eSource?.split('\n')[0])
+check('EPUB 원문 문단 수 = 쪽의 문단 수', eSource?.split('\n').length === new Set(es.lines.map((l) => l.block)).size)
 check('EPUB 문단마다 한 줄', eParas.length === new Set(es.lines.map((l) => l.block)).size, `${eParas.length}문단`)
 
 // ── 머리말·꼬리말이 있는 두 쪽 PDF ──

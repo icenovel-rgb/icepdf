@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as mupdf from 'mupdf'
+import { createHash } from 'node:crypto'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'icepdf-v200-'))
@@ -48,6 +49,85 @@ const lineText = (p, k) =>
   const c = new mupdf.PDFDocument()
   for (let p = 0; p < 3; p++) c.insertPage(-1, c.addPage([0, 0, 595, 842], 0, c.newDictionary(), '1 0 0 rg 100 300 395 300 re f'))
   fs.writeFileSync(colorPdf, c.saveToBuffer('').asUint8Array())
+}
+
+// ── 사용자 책(세이노의 가르침)과 같은 조판의 EPUB — 줄 간격 1.9em·글자 단위 줄바꿈·양쪽 정렬·들여쓰기 ──
+// mupdf는 이런 책에서 줄마다 블록을 따로 만들고 줄 끝 띄어쓰기를 지운다 → 원문으로 문단·띄어쓰기를 되찾아야 한다
+const seinoEpub = path.join(tmp, '세이노같은책.epub')
+const SP1 = '“야, 이 녀석아. 내 이야기 똑바로 들어라. 현재까지 노력이라고는 개뿔도 안 하고 살다가 이제 와서 오퍼상이나 해 보려고 한다고? 하다못해 구멍가게를 하더라도 공부할 게 많은데 무역에 관한 책 한 권 안 본 사람이 오퍼상이나? 그런 정신 자세로 얼마 전까지 회사를 다녔다는 게 정말 신통방통하다.”'
+const SP2 = '그의 눈에는 눈물이 고이기 시작했지만 나는 말을 멈추지 않았다.'
+{
+  /** 압축 없는 zip (EPUB) */
+  const crc32 = (buf) => {
+    let c = ~0
+    for (const b of buf) {
+      c ^= b
+      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1
+    }
+    return ~c >>> 0
+  }
+  const files = [
+    ['mimetype', 'application/epub+zip'],
+    ['META-INF/container.xml', '<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'],
+    ['OEBPS/content.opf', '<?xml version="1.0"?><package version="3.0"><metadata/><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>'],
+    [
+      'OEBPS/ch1.xhtml',
+      `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>p{line-height:1.9em;word-break:break-all;text-align:justify;text-indent:1em;margin:0}</style></head><body>\n<p>${SP1}</p>\n<p>${SP2}</p>\n<p>자, 독자들은 내가 뭘 말하는지 이미 너무나 잘 알 것이다.</p>\n</body></html>`
+    ]
+  ]
+  const locals = []
+  const centrals = []
+  let offset = 0
+  for (const [name, text] of files) {
+    const data = Buffer.from(text, 'utf-8')
+    const nameB = Buffer.from(name, 'utf-8')
+    const l = Buffer.alloc(30)
+    l.writeUInt32LE(0x04034b50, 0)
+    l.writeUInt16LE(20, 4)
+    l.writeUInt16LE(0x0800, 6)
+    l.writeUInt32LE(crc32(data), 14)
+    l.writeUInt32LE(data.length, 18)
+    l.writeUInt32LE(data.length, 22)
+    l.writeUInt16LE(nameB.length, 26)
+    const c = Buffer.alloc(46)
+    c.writeUInt32LE(0x02014b50, 0)
+    c.writeUInt16LE(20, 4)
+    c.writeUInt16LE(20, 6)
+    c.writeUInt16LE(0x0800, 8)
+    c.writeUInt32LE(crc32(data), 16)
+    c.writeUInt32LE(data.length, 20)
+    c.writeUInt32LE(data.length, 24)
+    c.writeUInt16LE(nameB.length, 28)
+    c.writeUInt32LE(offset, 42)
+    locals.push(l, nameB, data)
+    centrals.push(c, nameB)
+    offset += 30 + nameB.length + data.length
+  }
+  const cd = Buffer.concat(centrals)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(files.length, 8)
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(cd.length, 12)
+  end.writeUInt32LE(offset, 16)
+  const bytes = Buffer.concat([...locals, cd, end])
+  fs.writeFileSync(seinoEpub, bytes)
+  // v2.0 이전에 저장된 밑줄처럼 화면 줄마다 줄바꿈이 든 기록 — 모아보기에서 원문으로 보여야 한다
+  const key = 'epub:' + createHash('sha1').update(bytes).digest('hex')
+  const compact = (s) => s.replace(/\s+/g, '')
+  const old = {
+    id: 'n-old-1',
+    color: '#ffe04d',
+    style: 'highlight',
+    text: '그의 눈에는 눈물이 고이기 시작했지만 나는 말을 멈추지 않\n았다.',
+    anchor: { exact: compact(SP2), prefix: compact(SP1).slice(-32), suffix: '자,독자들은내가뭘말하는지', ratio: 0 },
+    createdAt: 1700000000000
+  }
+  fs.mkdirSync(userData, { recursive: true })
+  fs.writeFileSync(
+    path.join(userData, 'library.json'),
+    JSON.stringify({ version: 1, settings: { epubTheme: 'light', epubFont: '' }, books: { [key]: { title: '세이노같은책.epub', path: seinoEpub, kind: 'epub', lastPage: 0, pageCount: 1, fontSize: null, updatedAt: 1, notes: [old] } } })
+  )
 }
 
 const exe = process.env.ICEPDF_EXE
@@ -280,6 +360,44 @@ s = await state(win)
 report('밑줄 표시가 두 쪽에', !!s.noteMarks[1]?.length && !!s.noteMarks[2]?.length, Object.keys(s.noteMarks).join(','))
 const eNote = s.epubNotes[0]?.text ?? ''
 report('EPUB 밑줄 글 = 쪽을 넘어 띄어 써서 한 문단', eNote === `${eLast.text} ${eFirst.text}`.replace(/\s+/g, ' ').trim(), JSON.stringify(eNote))
+
+// ════════ ⑤ 사용자 책과 같은 조판의 EPUB — 원문 그대로 (카드·복사·밑줄·예전 밑줄) ════════
+await openDoc(win, seinoEpub, 'epub')
+await win.evaluate(() => window.__icepdf.state().set({ zoom: 1 }))
+await sleep(500)
+await win.evaluate(() => {
+  document.querySelector('.viewer').scrollTop = 0
+})
+await sleep(400)
+await win.locator('.sidebar-tabs button', { hasText: '밑줄' }).click()
+await waitFor(win, () => window.__icepdf.state().notes.length === 1)
+s = await state(win)
+report('예전 밑줄(화면 줄마다 줄바꿈)은 원문으로 보임', s.notes[0]?.text === SP2, JSON.stringify(s.notes[0]?.text))
+report('예전 밑줄 기록 자체는 그대로 (파일을 고치지 않음)', s.epubNotes[0]?.text.includes('\n'))
+await win.locator('.tb-btn[title="텍스트 선택"]').click()
+const sl = await pageLines(win, 0)
+const sFirst = sl.find((l) => l.text.startsWith('“야,'))
+const sLast = sl[sl.findIndex((l) => l.text.startsWith('자,')) - 1] // 둘째 문단 마지막 줄 (셋째 문단 바로 앞)
+await drag(win, await screenPoint(win, 0, sFirst.box[0] + 1, (sFirst.box[1] + sFirst.box[3]) / 2), await screenPoint(win, 0, sLast.box[2] - 1, (sLast.box[1] + sLast.box[3]) / 2), 20)
+await sleep(500)
+const rawSel = (await state(win)).selection?.text ?? ''
+report('(재현) 화면 줄은 글자 사이에서 끊겨 있음', rawSel.split('\n').length > 4, `${rawSel.split('\n').length}줄`)
+await win.locator('.sel-popup .sel-card').click()
+await win.waitForSelector('.card-modal')
+const sCard = await win.locator('.card-modal textarea').inputValue()
+report('문장 카드 = 원문 (문단 2개, 띄어쓰기 원래대로)', sCard === `${SP1}\n${SP2}`, JSON.stringify(sCard))
+await win.keyboard.press('Escape')
+await drag(win, await screenPoint(win, 0, sFirst.box[0] + 1, (sFirst.box[1] + sFirst.box[3]) / 2), await screenPoint(win, 0, sLast.box[2] - 1, (sLast.box[1] + sLast.box[3]) / 2), 20)
+await sleep(500)
+await win.locator('.sel-popup .sel-btn[title^="복사"]').click()
+await sleep(500)
+const clip = (await app.evaluate(({ clipboard }) => clipboard.readText())).split(String.fromCharCode(13)).join('') // 윈도우 클립보드는 줄바꿈을 CRLF로 둔다
+report('복사 버튼 = 원문 (화면 줄바꿈 없음)', clip === `${SP1}\n${SP2}`, JSON.stringify(clip))
+await win.locator('.sel-popup .sel-swatch').first().click()
+report('밑줄 저장', await waitFor(win, () => window.__icepdf.state().epubNotes.length === 2))
+s = await state(win)
+const newNote = s.epubNotes.find((n) => n.id !== 'n-old-1')
+report('새 밑줄 글 = 원문 그대로 저장', newNote?.text === `${SP1}\n${SP2}`, JSON.stringify(newNote?.text))
 
 // ════════ ④ 인쇄 ════════
 await openDoc(win, colorPdf, 'pdf')

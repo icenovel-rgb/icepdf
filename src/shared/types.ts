@@ -156,6 +156,8 @@ export interface EngineOps {
   /** EPUB 본문 글꼴 (전역 — 열린 EPUB을 모두 다시 열어 쪽을 다시 나눈다). null = 책 기본 글꼴 */
   setReadingFont: { args: { font: ReadingFontFaces | null }; result: RelaidDoc[] }
   noteAnchor: { args: { parts: NotePart[] }; result: TextAnchor | null }
+  /** EPUB 앵커 → 책에 쓰인 그대로의 글 (못 찾으면 null, PDF는 모두 null) */
+  sourceTexts: { args: { anchors: TextAnchor[] }; result: (string | null)[] }
   resolveNotes: { args: { notes: { id: string; anchor: TextAnchor }[] }; result: ResolvedNoteInfo[] }
   listHighlights: { args: Record<string, never>; result: PdfHighlightInfo[] }
   deleteHighlight: { args: { id: string }; result: { removed: number } }

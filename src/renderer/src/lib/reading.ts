@@ -3,9 +3,10 @@
  * 기록은 메인의 library.json(IPC)에, PDF 형광펜은 문서 주석에 저장된다.
  * 비동기 결과는 시작한 문서(docId)에만 반영한다(updateDoc) — 그 사이 탭이 바뀌어도 안전.
  */
-import { useStore, type DocSlice } from '../state/store'
+import { useStore, type DocSlice, type Selection } from '../state/store'
 import { clearDocImages } from './images'
-import { docBaseName, mapPageAfterRelayout } from '../../../shared/doc-kind'
+import { docBaseName, mapPageAfterRelayout, type DocKind } from '../../../shared/doc-kind'
+import type { TextAnchor } from '../../../shared/anchor'
 import {
   hexToRgb,
   notesToMarkdown,
@@ -237,11 +238,14 @@ function repaintEpubTabs(): void {
 
 // ── 밑줄 ──
 
-/** EPUB 밑줄 기록 + 해석 결과 → 모아보기 목록·쪽 표시 */
-function epubView(notes: EpubNote[], resolved: ResolvedNoteInfo[]): Pick<DocSlice, 'notes' | 'noteMarks'> {
+/**
+ * EPUB 밑줄 기록 + 해석 결과 → 모아보기 목록·쪽 표시. sources = 책 원문에서 다시 찾은 글
+ * (v2.0 이전 밑줄은 화면 줄마다 줄바꿈이 저장돼 있어 원문으로 바꿔 보여 준다 — 기록은 그대로)
+ */
+function epubView(notes: EpubNote[], resolved: ResolvedNoteInfo[], sources: (string | null)[] = []): Pick<DocSlice, 'notes' | 'noteMarks'> {
   const byId = new Map(resolved.map((r) => [r.id, r.marks]))
   const noteMarks: Record<number, NoteMark[]> = {}
-  const items: NoteItem[] = notes.map((n) => {
+  const items: NoteItem[] = notes.map((n, i) => {
     const marks = byId.get(n.id) ?? []
     for (const m of marks) {
       ;(noteMarks[m.page] ??= []).push({ id: n.id, color: n.color, style: n.style, rects: m.rects })
@@ -252,7 +256,7 @@ function epubView(notes: EpubNote[], resolved: ResolvedNoteInfo[]): Pick<DocSlic
       source: 'epub',
       page: first ? first.page : -1,
       y: first?.rects[0]?.[1] ?? 0,
-      text: n.text,
+      text: sources[i] || n.text,
       color: n.color,
       style: n.style,
       createdAt: n.createdAt
@@ -289,7 +293,10 @@ export async function resolveEpubNotes(docId: number, notes?: EpubNote[]): Promi
     const resolved = await api().engine(docId, 'resolveNotes', {
       notes: list.map((n) => ({ id: n.id, anchor: n.anchor }))
     })
-    if (isLatest()) store().updateDoc(docId, () => epubView(list, resolved))
+    const sources = await api()
+      .engine(docId, 'sourceTexts', { anchors: list.map((n) => n.anchor) })
+      .catch(() => [] as (string | null)[])
+    if (isLatest()) store().updateDoc(docId, () => epubView(list, resolved, sources))
   } catch (err) {
     console.error('밑줄 위치 찾기 실패:', err)
   }
@@ -338,6 +345,29 @@ async function applyPdfEdit(docId: number): Promise<void> {
   await refreshPdfNotes(docId)
 }
 
+/**
+ * 선택 → 밑줄·카드·복사에 쓰는 문단 글. EPUB은 **책 원문**(앵커로 찾음 — 문단·띄어쓰기 원래대로),
+ * 원문을 못 찾거나 PDF면 줄 위치로 잇는다(flowText). EPUB은 밑줄 저장용 앵커도 돌려준다.
+ */
+export async function selectionParagraph(
+  docId: number,
+  sel: Selection,
+  kind: DocKind
+): Promise<{ text: string; anchor: TextAnchor | null }> {
+  const flow = selectionFlowText(sel, kind)
+  if (kind !== 'epub') return { text: flow, anchor: null }
+  const parts = sel.parts.map((p) => ({ page: p.page, quads: p.quads }))
+  const anchor = await api().engine(docId, 'noteAnchor', { parts })
+  if (!anchor) return { text: flow, anchor: null }
+  try {
+    const [source] = await api().engine(docId, 'sourceTexts', { anchors: [anchor] })
+    return { text: source || flow, anchor }
+  } catch (err) {
+    console.error('원문 찾기 실패 — 줄 위치로 잇습니다:', err)
+    return { text: flow, anchor }
+  }
+}
+
 const newId = (): string => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 /**
@@ -351,9 +381,9 @@ export async function addNoteFromSelection(color: string, style: NoteStyle): Pro
   if (!hasSelectedText(sel) || !info) return
   const docId = s.activeDocId
   const parts = sel.parts.map((p) => ({ page: p.page, quads: p.quads }))
-  const text = selectionFlowText(sel, info.kind)
   try {
     if (info.kind === 'pdf') {
+      const text = selectionFlowText(sel, 'pdf')
       await api().engine(docId, 'addHighlight', {
         parts,
         color: hexToRgb(color),
@@ -364,7 +394,7 @@ export async function addNoteFromSelection(color: string, style: NoteStyle): Pro
       await applyPdfEdit(docId)
       return
     }
-    const anchor = await api().engine(docId, 'noteAnchor', { parts })
+    const { text, anchor } = await selectionParagraph(docId, sel, 'epub')
     if (!anchor) {
       s.showToast('선택한 곳에서 글자를 찾지 못했습니다')
       return
@@ -448,9 +478,11 @@ export function openCard(text: string): void {
   store().set({ cardDraft: { text: t, source: bookTitle() } })
 }
 
-/** 지금 선택으로 문장 카드 — 화면 줄바꿈을 이은 문단 글로 */
-export function openCardFromSelection(): void {
+/** 지금 선택으로 문장 카드 — EPUB은 책 원문, PDF는 화면 줄바꿈을 이은 문단 글 */
+export async function openCardFromSelection(): Promise<void> {
   const s = store()
-  if (hasSelectedText(s.selection) && s.info) openCard(selectionFlowText(s.selection, s.info.kind))
+  if (!hasSelectedText(s.selection) || !s.info) return
+  const { text } = await selectionParagraph(s.activeDocId, s.selection, s.info.kind)
+  openCard(text)
 }
 
