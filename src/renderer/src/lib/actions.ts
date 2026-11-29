@@ -431,7 +431,7 @@ export async function insertFromPdfAt(at: number): Promise<void> {
 /** 형광펜 도구로 드래그한 선택을 밑줄로 — PDF는 주석(원문 포함), EPUB은 서재 기록 */
 export async function highlightSelection(): Promise<void> {
   const s = store()
-  if (!s.selection || !s.selection.quads.length) return
+  if (!s.selection?.parts.some((p) => p.quads.length)) return
   await addNoteFromSelection(s.highlightColor, s.highlightStyle)
 }
 

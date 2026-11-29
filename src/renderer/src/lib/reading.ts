@@ -18,6 +18,7 @@ import {
   type NoteStyle
 } from '../../../shared/reading'
 import type { DocInfo, RelaidDoc, ResolvedNoteInfo } from '../../../shared/types'
+import { hasSelectedText, selectionFlowText } from './selection'
 
 const api = (): typeof window.icepdf => window.icepdf
 const store = (): ReturnType<typeof useStore.getState> => useStore.getState()
@@ -339,32 +340,36 @@ async function applyPdfEdit(docId: number): Promise<void> {
 
 const newId = (): string => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-/** 현재 선택을 밑줄로 — EPUB은 서재 기록, PDF는 형광펜 주석(원문 포함) */
+/**
+ * 현재 선택을 밑줄로 — EPUB은 서재 기록, PDF는 형광펜 주석(원문 포함).
+ * 쪽을 넘어 고른 선택도 밑줄 하나가 되고, 원문은 화면 줄바꿈을 이은 문단 글로 저장한다.
+ */
 export async function addNoteFromSelection(color: string, style: NoteStyle): Promise<void> {
   const s = store()
   const sel = s.selection
   const info = s.info
-  if (!sel || !sel.quads.length || !info) return
+  if (!hasSelectedText(sel) || !info) return
   const docId = s.activeDocId
+  const parts = sel.parts.map((p) => ({ page: p.page, quads: p.quads }))
+  const text = selectionFlowText(sel, info.kind)
   try {
     if (info.kind === 'pdf') {
       await api().engine(docId, 'addHighlight', {
-        page: sel.page,
-        quads: sel.quads,
+        parts,
         color: hexToRgb(color),
         opacity: HIGHLIGHT_OPACITY,
         style,
-        text: sel.text.trim()
+        text
       })
       await applyPdfEdit(docId)
       return
     }
-    const anchor = await api().engine(docId, 'noteAnchor', { page: sel.page, quads: sel.quads })
+    const anchor = await api().engine(docId, 'noteAnchor', { parts })
     if (!anchor) {
       s.showToast('선택한 곳에서 글자를 찾지 못했습니다')
       return
     }
-    const note: EpubNote = { id: newId(), color, style, text: sel.text.trim(), anchor, createdAt: Date.now() }
+    const note: EpubNote = { id: newId(), color, style, text, anchor, createdAt: Date.now() }
     store().updateDoc(docId, () => ({ selection: null }))
     // 저장된 기록 위에서 합친다 — 같은 책을 연 다른 탭의 밑줄을 지우지 않는다
     const notes = await api().libraryAddNote(info.key, note)
@@ -441,5 +446,11 @@ export function openCard(text: string): void {
   const t = text.trim()
   if (!t) return
   store().set({ cardDraft: { text: t, source: bookTitle() } })
+}
+
+/** 지금 선택으로 문장 카드 — 화면 줄바꿈을 이은 문단 글로 */
+export function openCardFromSelection(): void {
+  const s = store()
+  if (hasSelectedText(s.selection) && s.info) openCard(selectionFlowText(s.selection, s.info.kind))
 }
 

@@ -2,6 +2,7 @@
 import type { DocKind } from './doc-kind'
 import type { TextAnchor } from './anchor'
 import type { NoteStyle, ReadingFontFile } from './reading'
+import type { FlowLine } from './flow-text'
 
 export interface PageInfo {
   width: number
@@ -59,7 +60,19 @@ export interface SearchHit {
 
 export interface SelectionResult {
   quads: Quad[]
+  /** 복사용 원문 (화면 줄마다 줄바꿈) */
   text: string
+  /** 고른 글자를 줄 단위로 + 위치 — 문단으로 이을 때 (flowText) */
+  lines: FlowLine[]
+}
+
+/** 쪽을 넘어 끈 선택에서 빼는 머리말·꼬리말 */
+export type MarginTrim = 'head' | 'foot' | 'both'
+
+/** 밑줄 한 쪽 분량 (쪽을 넘어 그으면 여러 개) */
+export interface NotePart {
+  page: number
+  quads: Quad[]
 }
 
 export interface RenderResult {
@@ -116,7 +129,8 @@ export interface EngineOps {
   /** plain = EPUB 읽기 테마와 상관없이 원래 색 (인쇄용) */
   render: { args: { page: number; scale: number; plain?: boolean }; result: RenderResult }
   selection: {
-    args: { page: number; ax: number; ay: number; bx: number; by: number }
+    /** fromStart/toEnd = 쪽 처음/끝부터 (읽는 순서의 첫/마지막 글자 — 쪽을 넘는 선택) */
+    args: { page: number; ax: number; ay: number; bx: number; by: number; trim?: MarginTrim; fromStart?: boolean; toEnd?: boolean }
     result: SelectionResult
   }
   /** [from, to) 쪽 구간만 검색 — 렌더러가 구간을 나눠 호출해 큰 문서에서도 렌더가 멈추지 않게 한다 */
@@ -127,8 +141,8 @@ export interface EngineOps {
   exportPdf: { args: { path: string }; result: { path: string; pageCount: number } }
   addHighlight: {
     args: {
-      page: number
-      quads: Quad[]
+      /** 쪽마다 쿼드 — 여러 쪽이면 같은 그룹 id로 묶인다 */
+      parts: NotePart[]
       color: [number, number, number]
       opacity: number
       style?: NoteStyle
@@ -141,7 +155,7 @@ export interface EngineOps {
   setTheme: { args: { theme: string }; result: null }
   /** EPUB 본문 글꼴 (전역 — 열린 EPUB을 모두 다시 열어 쪽을 다시 나눈다). null = 책 기본 글꼴 */
   setReadingFont: { args: { font: ReadingFontFaces | null }; result: RelaidDoc[] }
-  noteAnchor: { args: { page: number; quads: Quad[] }; result: TextAnchor | null }
+  noteAnchor: { args: { parts: NotePart[] }; result: TextAnchor | null }
   resolveNotes: { args: { notes: { id: string; anchor: TextAnchor }[] }; result: ResolvedNoteInfo[] }
   listHighlights: { args: Record<string, never>; result: PdfHighlightInfo[] }
   deleteHighlight: { args: { id: string }; result: { removed: number } }

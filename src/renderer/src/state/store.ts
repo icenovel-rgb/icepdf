@@ -3,6 +3,7 @@ import type { DocInfo, Quad, Rect, SearchHit } from '../../../shared/types'
 import type { FindStatus } from '../lib/find'
 import type { LatestRelease } from '../../../shared/version'
 import type { EpubNote, EpubTheme, NoteItem, NoteMark, NoteStyle, ReadingFontOption } from '../../../shared/reading'
+import type { FlowLine } from '../../../shared/flow-text'
 
 export type Tool = 'select' | 'highlight' | 'eraser' | 'image' | 'text'
 export type ViewMode = 'scroll' | 'grid' | 'slide'
@@ -15,10 +16,23 @@ export interface CardDraft {
   source: string
 }
 
-export interface Selection {
+/** 선택의 한 쪽 분량 */
+export interface SelectionPart {
   page: number
   quads: Quad[]
+  /** 복사용 원문 */
   text: string
+  /** 고른 글자를 줄 단위로 + 위치 (문단으로 잇기) */
+  lines: FlowLine[]
+}
+
+export interface Selection {
+  /** 쪽 순서대로 — 쪽을 넘어 끌면 여러 개 */
+  parts: SelectionPart[]
+  /** 복사용 원문 (쪽 사이 줄바꿈) */
+  text: string
+  /** 선택 막대를 띄울 쪽 — 끌기를 끝낸 쪽 */
+  focusPage: number
 }
 
 export interface OcrWord {
@@ -171,6 +185,8 @@ interface AppState extends DocSlice {
   showSupport: boolean
   /** 인쇄 미리보기 모달 표시 */
   showPrint: boolean
+  /** 글자를 끌어 고르는 중인 시작 쪽 — 자동 스크롤로 멀어져도 그 쪽을 화면에서 내리지 않는다 */
+  dragPage: number | null
   busy: string | null
   toast: string | null
 
@@ -258,6 +274,7 @@ export const useStore = create<AppState>((set, get) => ({
   epubNotes: [],
   showSupport: false,
   showPrint: false,
+  dragPage: null,
   epoch: 0,
   busy: null,
   toast: null,

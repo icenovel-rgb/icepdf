@@ -113,15 +113,19 @@ export function sortNotes(notes: NoteItem[]): NoteItem[] {
   return [...notes].sort((a, b) => rank(a) - rank(b) || a.y - b.y || a.createdAt - b.createdAt)
 }
 
-/** 밑줄 모음 → Markdown (인용문 + 쪽) */
+/**
+ * 밑줄 모음 → Markdown (인용문 + 쪽). 밑줄 글의 줄바꿈은 문단 끝이므로 인용문 안에서도
+ * 빈 `>` 줄로 띄워 문단이 합쳐지지 않게 한다.
+ */
 export function notesToMarkdown(title: string, notes: NoteItem[]): string {
   const body = notes
     .map((n) => {
       const quote = n.text
-        .trim()
         .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean) // 빈 줄(예전 밑줄)은 문단 구분 하나로
         .map((line) => `> ${line}`)
-        .join('\n')
+        .join('\n>\n')
       const where = n.page < 0 ? '위치를 찾지 못함' : `${n.page + 1}쪽`
       return `${quote}\n\n— ${where}\n`
     })

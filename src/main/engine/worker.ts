@@ -16,7 +16,8 @@ import { searchPages } from './search'
 import { reflowableToPdf } from './reflow-to-pdf'
 import {
   addPdfHighlight,
-  anchorForQuads,
+  anchorForParts,
+  contentsOnFirstOnly,
   deletePdfHighlight,
   listPdfHighlights,
   pageText,
@@ -36,6 +37,7 @@ import {
   type ReadingFontFile
 } from '../../shared/reading'
 import type { TextAnchor } from '../../shared/anchor'
+import { pageLayout, selectionEnds, selectLines, type MarginTrim, type PageLayout } from './page-layout'
 
 interface DocState extends EngineDoc {
   path: string | null
@@ -47,6 +49,8 @@ interface DocState extends EngineDoc {
   textCache: Map<number, string>
   /** 밑줄 표시용 쪽 글자 좌표 — 무거워서 최근 쪽 몇 개만 (재배치·편집 시 비움) */
   charsCache: Map<number, PageText>
+  /** 밑줄 글자를 문단으로 잇는 줄·블록 위치 — 최근 쪽 몇 개만 (재배치·편집 시 비움) */
+  layoutCache: Map<number, PageLayout>
   /** EPUB 원본 바이트 — 테마를 바꾸면 이걸로 다시 연다 (PDF는 null) */
   bytes: Uint8Array | null
   /** 인쇄용 원래 색 사본 (다크·세피아로 읽는 중 인쇄할 때만 만든다) */
@@ -55,6 +59,8 @@ interface DocState extends EngineDoc {
 
 /** 글자 좌표를 들고 있을 쪽 수 */
 const CHARS_CACHE_PAGES = 16
+/** 줄 위치를 들고 있을 쪽 수 — 쪽을 넘는 끌기 한 번(최대 21쪽)이 통째로 들어가게 */
+const LAYOUT_CACHE_PAGES = 24
 
 /**
  * 현재 EPUB 읽기 테마 CSS (mupdf 전역 setUserCSS).
@@ -189,6 +195,7 @@ function invalidate(target: number | DocState): void {
   st?.stCache.clear()
   st?.textCache.clear()
   st?.charsCache.clear()
+  st?.layoutCache.clear()
 }
 
 /** 쪽 글자를 뽑고 Page·StructuredText는 바로 해제 (전 쪽을 훑어도 wasm 힙이 쌓이지 않게) */
@@ -305,6 +312,25 @@ function undoState(docId: number): { canUndo: boolean; canRedo: boolean } {
   return { canUndo: pdf.canUndo(), canRedo: pdf.canRedo() }
 }
 
+/** 쪽의 줄·블록 위치 (밑줄 글자 문단 잇기·머리말 빼기). 최근 LAYOUT_CACHE_PAGES쪽만 보관 */
+function layoutOf(docId: number, page: number): PageLayout {
+  const st = requireState(docId)
+  const hit = st.layoutCache.get(page)
+  if (hit) return hit
+  const p = st.doc.loadPage(page)
+  let height: number
+  try {
+    const b = p.getBounds()
+    height = b[3] - b[1]
+  } finally {
+    p.destroy?.()
+  }
+  const layout = pageLayout(getStructuredText(docId, page), height)
+  st.layoutCache.set(page, layout)
+  if (st.layoutCache.size > LAYOUT_CACHE_PAGES) st.layoutCache.delete(st.layoutCache.keys().next().value as number)
+  return layout
+}
+
 function getStructuredText(docId: number, page: number): mupdf.StructuredText {
   const st = requireState(docId)
   const cached = st.stCache.get(page)
@@ -363,6 +389,7 @@ const ops: Record<string, (docId: number, args: any) => unknown> = {
       stCache: new Map(),
       textCache: new Map(),
       charsCache: new Map(),
+      layoutCache: new Map(),
       bytes: epubBytes,
       plain: null
     })
@@ -404,10 +431,11 @@ const ops: Record<string, (docId: number, args: any) => unknown> = {
     }
   },
 
-  /** 선택 영역 → 밑줄 앵커 (EPUB) */
-  noteAnchor(docId, { page, quads }: { page: number; quads: Quad[] }) {
+  /** 선택 영역 → 밑줄 앵커 (EPUB). 쪽을 넘어 끈 밑줄은 parts가 여러 개 */
+  noteAnchor(docId, args: { page?: number; quads?: Quad[]; parts?: { page: number; quads: Quad[] }[] }) {
     const st = requireState(docId)
-    return anchorForQuads((p) => textOf(st, p), (p) => charsOf(st, p), page, st.doc.countPages(), quads)
+    const parts = args.parts ?? (args.page !== undefined && args.quads ? [{ page: args.page, quads: args.quads }] : [])
+    return anchorForParts((p) => textOf(st, p), (p) => charsOf(st, p), st.doc.countPages(), parts)
   },
 
   /** 저장된 앵커들을 현재 레이아웃에서 찾아 쪽별 사각형으로 (EPUB) */
@@ -452,34 +480,67 @@ const ops: Record<string, (docId: number, args: any) => unknown> = {
     return renderPage(st.doc, page, scale)
   },
 
-  selection(docId, { page, ax, ay, bx, by }: { page: number; ax: number; ay: number; bx: number; by: number }) {
+  /**
+   * 글자 선택 — 쿼드·복사용 원문·줄 위치(문단 잇기용). trim은 쪽을 넘어 끈 선택에서
+   * 머리말·꼬리말(쪽 번호 등)을 뺀다.
+   */
+  selection(
+    docId,
+    args: { page: number; ax: number; ay: number; bx: number; by: number; trim?: MarginTrim; fromStart?: boolean; toEnd?: boolean }
+  ) {
+    const { page, trim } = args
     const st = getStructuredText(docId, page)
-    const quads = st.highlight([ax, ay], [bx, by], 1000) as unknown as Quad[]
-    const text = st.copy([ax, ay], [bx, by])
-    return { quads, text }
+    const layout = layoutOf(docId, page)
+    // 쪽을 넘는 선택의 "쪽 처음/끝" = 읽는 순서의 첫/마지막 글자 (모서리 좌표가 아니라)
+    const { a, b } = selectionEnds(layout, [args.ax, args.ay], [args.bx, args.by], args.fromStart === true, args.toEnd === true)
+    const raw = st.highlight(a, b, 1000) as unknown as Quad[]
+    const safeTrim = trim === 'head' || trim === 'foot' || trim === 'both' ? trim : undefined
+    const { quads, lines } = selectLines(layout, page, raw, safeTrim)
+    const text = safeTrim ? lines.map((l) => l.text).join('\n') : st.copy(a, b)
+    return { quads, text, lines }
   },
 
   search(docId, { needle, from, to, maxHits }: { needle: string; from: number; to: number; maxHits: number }) {
     return searchPages(requireAny(docId), needle, from, to, maxHits)
   },
 
+  /**
+   * 형광펜 — 쪽을 넘어 끈 밑줄은 parts가 여러 개이고, 모든 쪽의 주석이 같은 그룹 id·원문을 가진다
+   * (모아보기 1건, 삭제도 한 번에). 전부 한 저널 작업이라 Ctrl+Z 한 번에 되돌려진다.
+   */
   addHighlight(
     docId,
-    args: { page: number; quads: Quad[]; color: [number, number, number]; opacity: number; style?: NoteStyle; text?: string; id?: string }
+    args: {
+      page?: number
+      quads?: Quad[]
+      parts?: { page: number; quads: Quad[] }[]
+      color: [number, number, number]
+      opacity: number
+      style?: NoteStyle
+      text?: string
+      id?: string
+    }
   ) {
+    const parts = args.parts ?? (args.page !== undefined && args.quads ? [{ page: args.page, quads: args.quads }] : [])
+    if (!parts.length) throw new Error('형광펜을 그을 곳이 없습니다')
     return mutate(docId, 'highlight', () => {
       // mupdf Highlight 주석은 끝이 둥글다 → quad별 테두리 없는 Square로 각진 형광펜 구현
       const pdf = requireDoc(docId)
       const id = args.id ?? `hl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      addPdfHighlight(pdf, args.page, {
-        quads: args.quads,
-        color: args.color,
-        opacity: args.opacity,
-        style: args.style ?? 'highlight',
-        text: args.text ?? '',
-        id
-      })
-      return { count: pdf.loadPage(args.page).getAnnotations().length, id }
+      const text = args.text ?? ''
+      const contentsOnFirst = contentsOnFirstOnly(text, parts.reduce((sum, p) => sum + p.quads.length, 0))
+      for (const part of parts) {
+        addPdfHighlight(pdf, part.page, {
+          quads: part.quads,
+          color: args.color,
+          opacity: args.opacity,
+          style: args.style ?? 'highlight',
+          text,
+          id,
+          contentsOnFirst
+        })
+      }
+      return { count: pdf.loadPage(parts[0].page).getAnnotations().length, id }
     })
   },
 

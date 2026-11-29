@@ -128,7 +128,7 @@ report('다시 열면 검색어 유지', kept === 'zzqqxx', `${kept}`)
 
 // ── 선택한 한 줄 텍스트로 검색어 미리 채우기 ──
 await win.keyboard.press('Escape')
-await st(() => window.__icepdf.state().set({ selection: { page: 0, quads: [], text: 'lazy dog' } }))
+await st(() => window.__icepdf.state().set({ selection: { parts: [{ page: 0, quads: [], text: 'lazy dog', lines: [] }], text: 'lazy dog', focusPage: 0 } }))
 await win.keyboard.press('Control+f')
 await sleep(300)
 await waitDone()

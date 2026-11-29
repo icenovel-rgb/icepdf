@@ -124,7 +124,7 @@ check('새 탭 기준으로 재검색', s().findDocId === 2 && s().findHits.leng
 // ── 5. 막대가 열린 상태의 Ctrl+F 는 입력한 검색어를 옛 선택으로 덮어쓰지 않는다 ──
 finder.closeFind()
 hitPages[2] = [1]
-s().set({ selection: { page: 0, quads: [], text: 'apple' } })
+s().set({ selection: { parts: [{ page: 0, quads: [], text: 'apple', lines: [] }], text: 'apple', focusPage: 0 } })
 finder.openFind()
 check('닫힌 막대 열기 → 선택 텍스트로 프리필', s().findQuery === 'apple')
 finder.setFindQuery('banana')

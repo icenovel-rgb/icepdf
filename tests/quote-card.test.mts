@@ -1,5 +1,6 @@
 /** 문장 카드 레이아웃 — 한글 줄바꿈(띄어쓰기 우선, 긴 덩어리는 글자 단위), 글자 크기 자동 맞춤, 비율 */
-import { graphemes, wrapText, wrapLines, fitText, fitLines, justifyLine, CARD_ALIGNS, SOURCE_ALIGNS, CARD_RATIOS, cardSize } from '../src/renderer/src/lib/quote-card'
+import { graphemes, wrapText, wrapLines, fitText, fitLines, justifyLine, sourceLine, CARD_ALIGNS, SOURCE_ALIGNS, SOURCE_MARKS, CARD_RATIOS, cardSize } from '../src/renderer/src/lib/quote-card'
+import { sanitizeCardPrefs, type CardPrefs } from '../src/renderer/src/lib/card-prefs'
 
 let fail = 0
 const check = (n: string, cond: boolean, d = ''): void => {
@@ -77,6 +78,28 @@ check('비율 3종', CARD_RATIOS.map((r) => r.id).join(',') === '1:1,4:5,9:16')
 const s45 = cardSize('4:5')
 check('4:5 = 1080×1350', s45.width === 1080 && s45.height === 1350)
 check('알 수 없는 비율 → 기본 4:5', cardSize('x' as never).height === 1350)
+
+// 출처 줄표 (v2.0)
+check('출처 기호 2종 (줄표·없음)', SOURCE_MARKS.map((m) => m.id).join(',') === 'dash,none')
+check('줄표 = "— 출처"', sourceLine('『어린 왕자』', 'dash') === '— 『어린 왕자』')
+check('없음 = 출처만', sourceLine('『어린 왕자』', 'none') === '『어린 왕자』')
+check('빈 출처는 줄표도 없음', sourceLine('   ', 'dash') === '')
+
+// 꾸밈 기억 — 알려진 값만 통과
+const defaults: CardPrefs = { bgId: 'paper-cream', ratio: '4:5', font: 'Batang', fontSize: 60, align: 'left', sourceAlign: 'right', sourceMark: 'dash', ink: '#3d3226', shade: 0 }
+const bgIds = ['paper-cream', 'night-sky']
+const fonts = ['Batang', 'Malgun Gothic']
+const good = sanitizeCardPrefs({ bgId: 'night-sky', ratio: '9:16', font: 'Malgun Gothic', fontSize: 80, align: 'justify', sourceAlign: 'center', sourceMark: 'none', ink: '#ffffff', shade: 0.3 }, defaults, bgIds, fonts)
+check('기억한 꾸밈 그대로', JSON.stringify(good) === JSON.stringify({ bgId: 'night-sky', ratio: '9:16', font: 'Malgun Gothic', fontSize: 80, align: 'justify', sourceAlign: 'center', sourceMark: 'none', ink: '#ffffff', shade: 0.3 }), JSON.stringify(good))
+const bad = sanitizeCardPrefs({ bgId: 'gone', ratio: '3:2', font: 'C:/evil.ttf', fontSize: 9999, align: 'up', sourceAlign: 1, sourceMark: 'star', ink: 'red', shade: 5 }, defaults, bgIds, fonts)
+check(
+  '모르는 값은 기본값·범위로',
+  bad.bgId === 'paper-cream' && bad.ratio === '4:5' && bad.font === 'Batang' && bad.fontSize === 110 && bad.align === 'left' && bad.sourceAlign === 'right' && bad.sourceMark === 'dash' && bad.ink === '#3d3226' && bad.shade === 0.7,
+  JSON.stringify(bad)
+)
+check('깨진 기록 → 기본값', sanitizeCardPrefs('{', defaults, bgIds, fonts) === defaults && sanitizeCardPrefs(null, defaults, bgIds, fonts) === defaults)
+const partial = sanitizeCardPrefs({ sourceMark: 'none' }, defaults, bgIds, fonts)
+check('일부만 있어도 나머지는 기본값 (예전 기록)', partial.sourceMark === 'none' && partial.bgId === 'paper-cream' && partial.fontSize === 60)
 
 console.log(fail ? `\n${fail}개 실패` : '\n모두 통과')
 process.exit(fail ? 1 : 0)

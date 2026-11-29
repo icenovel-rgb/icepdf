@@ -3,6 +3,7 @@
  * 미리보기(PrintModal)와 실제 인쇄가 동일한 레이아웃 규칙을 공유해 WYSIWYG를 보장한다.
  */
 import { eng } from './engine'
+import { cssPageSize, paperSizeMm, type PaperId } from '../../../shared/print-options'
 
 export type PerSheet = 1 | 2 | 4 | 6 | 8
 export type Orientation = 'portrait' | 'landscape'
@@ -31,10 +32,19 @@ export function gridFor(perSheet: PerSheet, orientation: Orientation): { rows: n
   return orientation === 'landscape' ? { rows: g.cols, cols: g.rows } : g
 }
 
-/** A4 용지 mm 크기 (방향 반영) */
-export function sheetSizeMm(orientation: Orientation): { w: number; h: number } {
-  return orientation === 'landscape' ? { w: 297, h: 210 } : { w: 210, h: 297 }
+/** 용지 mm 크기 (방향 반영) — 기본 A4 */
+export function sheetSizeMm(orientation: Orientation, paper: PaperId = 'A4'): { w: number; h: number } {
+  return paperSizeMm(paper, orientation === 'landscape')
 }
+
+/** 인쇄 HTML 꾸밈 — 용지와 흑백 */
+export interface SheetOptions {
+  paper?: PaperId
+  /** 흑백 — 프린터가 컬러 끄기를 무시해도 회색으로 나가게 그림 자체를 흑백으로 */
+  gray?: boolean
+}
+
+const grayCss = (gray?: boolean): string => (gray ? 'img { filter: grayscale(1); }\n' : '')
 
 /** 인쇄 해상도 배율(포인트당 px). 약 150dpi 상당 — 1쪽 풀페이지도 무난한 품질 */
 export const PRINT_SCALE = 2
@@ -115,9 +125,10 @@ export function isLandscapePage(p: RenderedPage): boolean {
 export function buildPrintHtml(
   pages: RenderedPage[],
   perSheet: PerSheet,
-  orientation: Orientation = 'portrait'
+  orientation: Orientation = 'portrait',
+  opts: SheetOptions = {}
 ): string {
-  return perSheet === 1 ? buildSingleHtml(pages) : buildNupHtml(pages, perSheet, orientation)
+  return perSheet === 1 ? buildSingleHtml(pages, opts) : buildNupHtml(pages, perSheet, orientation, opts)
 }
 
 /**
@@ -125,7 +136,10 @@ export function buildPrintHtml(
  * 맞춰(named @page) 세로 PDF는 세로 용지, 가로 PDF는 가로 용지로 나가 여백이 최소화된다.
  * 여백(padding)·gap 없음. orientation 인자는 무시(페이지가 결정).
  */
-function buildSingleHtml(pages: RenderedPage[]): string {
+function buildSingleHtml(pages: RenderedPage[], opts: SheetOptions): string {
+  const paper = opts.paper ?? 'A4'
+  const port = paperSizeMm(paper, false)
+  const land = paperSizeMm(paper, true)
   const body = pages
     .map((p) => {
       const cls = isLandscapePage(p) ? 'sheet land' : 'sheet port'
@@ -134,21 +148,22 @@ function buildSingleHtml(pages: RenderedPage[]): string {
     .join('')
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
-@page port { size: A4 portrait; margin: 0; }
-@page land { size: A4 landscape; margin: 0; }
+@page port { size: ${cssPageSize(paper, false)}; margin: 0; }
+@page land { size: ${cssPageSize(paper, true)}; margin: 0; }
 html, body { background: #fff; }
 .sheet { display: flex; align-items: center; justify-content: center; overflow: hidden; page-break-after: always; break-after: page; }
-.sheet.port { width: 210mm; height: 297mm; page: port; }
-.sheet.land { width: 297mm; height: 210mm; page: land; }
+.sheet.port { width: ${port.w}mm; height: ${port.h}mm; page: port; }
+.sheet.land { width: ${land.w}mm; height: ${land.h}mm; page: land; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
 .sheet img { max-width: 100%; max-height: 100%; object-fit: contain; }
-</style></head><body>${body}</body></html>`
+${grayCss(opts.gray)}</style></head><body>${body}</body></html>`
 }
 
 /** 모아찍기(2·4·6·8쪽) — mm 고정 A4 시트 + grid + page-break. 용지 방향은 사용자 선택. */
-function buildNupHtml(pages: RenderedPage[], perSheet: PerSheet, orientation: Orientation): string {
+function buildNupHtml(pages: RenderedPage[], perSheet: PerSheet, orientation: Orientation, opts: SheetOptions): string {
+  const paper = opts.paper ?? 'A4'
   const { rows, cols } = gridFor(perSheet, orientation)
-  const { w, h } = sheetSizeMm(orientation)
+  const { w, h } = sheetSizeMm(orientation, paper)
   const sheets = chunkSheets(pages, perSheet)
   const body = sheets
     .map((sheet) => {
@@ -158,7 +173,7 @@ function buildNupHtml(pages: RenderedPage[], perSheet: PerSheet, orientation: Or
     .join('')
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
-@page { size: A4 ${orientation}; margin: 0; }
+@page { size: ${cssPageSize(paper, orientation === 'landscape')}; margin: 0; }
 html, body { background: #fff; }
 .sheet {
   width: ${w}mm; height: ${h}mm; padding: 8mm;
@@ -172,5 +187,5 @@ html, body { background: #fff; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
 .cell { display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .cell img { max-width: 100%; max-height: 100%; object-fit: contain; }
-</style></head><body>${body}</body></html>`
+${grayCss(opts.gray)}</style></head><body>${body}</body></html>`
 }

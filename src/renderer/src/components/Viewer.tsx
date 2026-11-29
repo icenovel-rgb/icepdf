@@ -33,6 +33,7 @@ export default function Viewer(): React.JSX.Element {
   const set = useStore((s) => s.set)
 
   const panMode = useStore((s) => s.panMode)
+  const dragPage = useStore((s) => s.dragPage)
   const containerRef = useRef<HTMLDivElement>(null)
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const [range, setRange] = useState<[number, number]>([0, 2])
@@ -159,7 +160,13 @@ export default function Viewer(): React.JSX.Element {
   if (!info) return <div />
 
   const els: React.JSX.Element[] = []
-  for (let i = range[0]; i <= range[1]; i++) {
+  // 글자를 끌어 고르는 중이면 시작 쪽을 내리지 않는다 — 자동 스크롤로 멀어져도 끌기가 끊기지 않게
+  const pinnedRow = dragPage !== null ? rowOfPage.get(dragPage) : undefined
+  const rowIndexes: number[] = []
+  if (pinnedRow !== undefined && pinnedRow < range[0]) rowIndexes.push(pinnedRow)
+  for (let i = range[0]; i <= range[1]; i++) rowIndexes.push(i)
+  if (pinnedRow !== undefined && pinnedRow > range[1]) rowIndexes.push(pinnedRow)
+  for (const i of rowIndexes) {
     const row = rows[i]
     if (!row) continue
     els.push(

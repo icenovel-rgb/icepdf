@@ -1,6 +1,6 @@
 /**
- * 문장 카드 편집 창 — 배경(이미지 20장 + 단색)·비율·글꼴·크기·정렬·글자색·막·출처(정렬 따로)를
- * 고르면 미리보기가 바로 바뀌고, PNG로 저장하거나 클립보드에 복사한다.
+ * 문장 카드 편집 창 — 배경(이미지 20장 + 단색)·비율·글꼴·크기·정렬·글자색·막·출처(정렬·줄표 따로)를
+ * 고르면 미리보기가 바로 바뀌고, PNG로 저장하거나 클립보드에 복사한다. 고른 꾸밈은 다음에도 기억한다.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../state/store'
@@ -8,13 +8,36 @@ import {
   CARD_ALIGNS,
   CARD_RATIOS,
   SOURCE_ALIGNS,
+  SOURCE_MARKS,
   cardSize,
   drawCard,
   type CardAlign,
   type CardRatio,
-  type SourceAlign
+  type SourceAlign,
+  type SourceMark
 } from '../lib/quote-card'
-import { CARD_BACKGROUNDS, availableCardFonts } from '../lib/card-presets'
+import { CARD_BACKGROUNDS, CARD_FONT_CANDIDATES, availableCardFonts } from '../lib/card-presets'
+import { loadCardPrefs, saveCardPrefs, type CardPrefs } from '../lib/card-prefs'
+
+const DEFAULT_PREFS: CardPrefs = {
+  bgId: CARD_BACKGROUNDS[0].id,
+  ratio: '4:5',
+  font: 'Batang',
+  fontSize: 60,
+  align: 'left',
+  sourceAlign: 'right',
+  sourceMark: 'dash',
+  ink: CARD_BACKGROUNDS[0].ink,
+  shade: CARD_BACKGROUNDS[0].shade
+}
+
+/** 앱을 켤 때 한 번 — 지난번에 고른 꾸밈 */
+const savedPrefs = (): CardPrefs =>
+  loadCardPrefs(
+    DEFAULT_PREFS,
+    CARD_BACKGROUNDS.map((b) => b.id),
+    CARD_FONT_CANDIDATES.map((f) => f.value)
+  )
 
 /** 배경 이미지 캐시 — 창을 다시 열어도 다시 내려받지 않게 */
 const images = new Map<string, HTMLImageElement>()
@@ -44,16 +67,18 @@ export default function QuoteCardModal(): React.JSX.Element | null {
   const showToast = useStore((s) => s.showToast)
   const fonts = useMemo(() => (draft ? availableCardFonts() : []), [!!draft])
 
+  const [initial] = useState(savedPrefs)
   const [text, setText] = useState('')
   const [source, setSource] = useState('')
-  const [bgId, setBgId] = useState(CARD_BACKGROUNDS[0].id)
-  const [ratio, setRatio] = useState<CardRatio>('4:5')
-  const [font, setFont] = useState('Batang')
-  const [fontSize, setFontSize] = useState(60)
-  const [align, setAlign] = useState<CardAlign>('left')
-  const [sourceAlign, setSourceAlign] = useState<SourceAlign>('right')
-  const [ink, setInk] = useState(CARD_BACKGROUNDS[0].ink)
-  const [shade, setShade] = useState(CARD_BACKGROUNDS[0].shade)
+  const [bgId, setBgId] = useState(initial.bgId)
+  const [ratio, setRatio] = useState<CardRatio>(initial.ratio)
+  const [font, setFont] = useState(initial.font)
+  const [fontSize, setFontSize] = useState(initial.fontSize)
+  const [align, setAlign] = useState<CardAlign>(initial.align)
+  const [sourceAlign, setSourceAlign] = useState<SourceAlign>(initial.sourceAlign)
+  const [sourceMark, setSourceMark] = useState<SourceMark>(initial.sourceMark)
+  const [ink, setInk] = useState(initial.ink)
+  const [shade, setShade] = useState(initial.shade)
   const [loaded, setLoaded] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -63,6 +88,16 @@ export default function QuoteCardModal(): React.JSX.Element | null {
     setText(draft.text)
     setSource(draft.source ? `『${draft.source}』` : '')
   }, [draft])
+
+  // 기억해 둔 글꼴을 지웠으면 기본 글꼴로
+  useEffect(() => {
+    if (draft && fonts.length && !fonts.some((f) => f.value === font)) setFont(DEFAULT_PREFS.font)
+  }, [draft, fonts, font])
+
+  // 고른 꾸밈 기억 (다음에 열 때·앱을 다시 켤 때)
+  useEffect(() => {
+    saveCardPrefs({ bgId, ratio, font, fontSize, align, sourceAlign, sourceMark, ink, shade })
+  }, [bgId, ratio, font, fontSize, align, sourceAlign, sourceMark, ink, shade])
 
   const bg = CARD_BACKGROUNDS.find((b) => b.id === bgId) ?? CARD_BACKGROUNDS[0]
 
@@ -88,10 +123,11 @@ export default function QuoteCardModal(): React.JSX.Element | null {
       maxFontSize: fontSize,
       align,
       sourceAlign,
+      sourceMark,
       text,
       source
     })
-  }, [draft, text, source, bg, ratio, font, fontSize, align, sourceAlign, ink, shade, loaded])
+  }, [draft, text, source, bg, ratio, font, fontSize, align, sourceAlign, sourceMark, ink, shade, loaded])
 
   if (!draft) return null
 
@@ -212,6 +248,13 @@ export default function QuoteCardModal(): React.JSX.Element | null {
               {SOURCE_ALIGNS.map((a) => (
                 <button key={a.id} className={sourceAlign === a.id ? 'active' : ''} disabled={!source.trim()} onClick={() => setSourceAlign(a.id)}>
                   {a.label}
+                </button>
+              ))}
+            </div>
+            <div className="card-seg card-source-mark" title="출처 앞 줄표(—)">
+              {SOURCE_MARKS.map((m) => (
+                <button key={m.id} className={sourceMark === m.id ? 'active' : ''} disabled={!source.trim()} onClick={() => setSourceMark(m.id)}>
+                  {m.label}
                 </button>
               ))}
             </div>

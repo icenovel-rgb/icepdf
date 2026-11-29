@@ -23,7 +23,8 @@ import {
 import { CURSOR_ERASER, CURSOR_ROTATE } from '../lib/cursors'
 import Icon from './Icon'
 import SelectionPopup from './SelectionPopup'
-import type { LinkInfo, Quad, Rect } from '../../../shared/types'
+import { buildSelection, dragParts, selectionPart, type DragPoint } from '../lib/selection'
+import type { LinkInfo, PageInfo, Quad, Rect } from '../../../shared/types'
 
 interface Props {
   page: number
@@ -49,6 +50,35 @@ function norm(a: number, b: number): [number, number] {
 const ROT_HANDLE_OFFSET = 26 // px
 /** 다른 문서의 찾기 결과일 때 쓰는 고정 빈 배열 (셀렉터가 매번 새 배열을 내면 무한 리렌더) */
 const NO_HITS: never[] = []
+/** 끌다가 보기 창 위·아래 끝 이만큼(px) 안에 들어가면 자동 스크롤 */
+const AUTOSCROLL_EDGE = 44
+const AUTOSCROLL_MAX = 26
+/** 이만큼(px) 움직여야 끌기로 본다 — 그냥 클릭(이미지 고르기 등)이 선택·자동 스크롤이 되지 않게 */
+const DRAG_THRESHOLD = 4
+
+/** 화면 좌표 → 그 아래(없으면 가장 가까운) 쪽과 그 쪽 좌표(pt) — 쪽을 넘어 끌 때 */
+function pointOnPages(clientX: number, clientY: number, pages: PageInfo[]): DragPoint | null {
+  let best: DragPoint | null = null
+  let bestD = Infinity
+  for (const el of document.querySelectorAll<HTMLElement>('.page-view[data-page]')) {
+    const page = Number(el.dataset.page)
+    const info = pages[page]
+    if (!info) continue
+    const r = el.getBoundingClientRect()
+    const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0
+    const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0
+    const d = Math.hypot(dx, dy)
+    if (d >= bestD) continue
+    bestD = d
+    const z = r.width / info.width || 1
+    best = {
+      page,
+      x: Math.max(0, Math.min(info.width, (clientX - r.left) / z)),
+      y: Math.max(0, Math.min(info.height, (clientY - r.top) / z))
+    }
+  }
+  return best
+}
 
 export default function PageView({ page, visible, scale }: Props): React.JSX.Element {
   const info = useStore((s) => s.info)
@@ -76,7 +106,7 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<
     | null
-    | { mode: 'select-text'; start: [number, number]; moved: boolean }
+    | { mode: 'select-text'; start: DragPoint; startClient: { x: number; y: number }; moved: boolean }
     | { mode: 'place-image'; start: [number, number] }
     | { mode: 'img-move'; start: [number, number]; startSel: SelectedImage }
     | { mode: 'img-resize'; corner: Corner; startSel: SelectedImage }
@@ -84,10 +114,16 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
   >(null)
   const selSeq = useRef(0)
   const rafPending = useRef(false)
-  const lastPoint = useRef<[number, number] | null>(null)
+  /** 끌기 중 마지막 포인터 화면 좌표 (자동 스크롤 중에도 다시 계산) */
+  const lastClient = useRef<{ x: number; y: number } | null>(null)
+  const autoScroll = useRef<number | null>(null)
+  const pendingSel = useRef<Promise<void>>(Promise.resolve())
+  /** 엔진에 보낸 선택 요청이 끝나기 전 새 좌표 — 끝나면 최신 것 하나만 다시 묻는다(큐 적체 방지) */
+  const selBusy = useRef(false)
+  const selQueued = useRef<{ a: DragPoint; b: DragPoint } | null>(null)
   const [placeRect, setPlaceRect] = useState<Rect | null>(null)
-  /** 글자를 끌어 선택하는 중 — 끝나야 선택 팝업을 띄운다 */
-  const [selecting, setSelecting] = useState(false)
+  /** 글자를 끌어 고르는 중(어느 쪽에서든) — 끝나야 선택 팝업을 띄운다 */
+  const dragging = useStore((s) => s.dragPage !== null)
   const [links, setLinks] = useState<LinkInfo[]>([])
   // 텍스트 추가 툴: 페이지 위 인라인 편집기 (page 좌표). edit가 있으면 기존 텍스트 수정.
   const [textDraft, setTextDraft] = useState<
@@ -108,6 +144,16 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
     const id = requestAnimationFrame(() => textareaRef.current?.focus())
     return () => cancelAnimationFrame(id)
   }, [textDraft])
+
+  // 끌던 쪽이 화면에서 내려가면(슬라이드 보기에서 쪽이 바뀌는 등) 끌기 상태를 풀어 선택 막대가 다시 뜨게
+  useEffect(
+    () => () => {
+      if (drag.current?.mode === 'select-text') useStore.getState().set({ dragPage: null })
+      drag.current = null
+      if (autoScroll.current !== null) cancelAnimationFrame(autoScroll.current)
+    },
+    []
+  )
 
   const pageInfo = info?.pages[page]
   const renderScale = pageRenderScale(zoom, pageInfo?.width ?? 612, pageInfo?.height ?? 792)
@@ -141,13 +187,75 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
     return [x, y]
   }
 
-  const updateSelection = (a: [number, number], b: [number, number]): void => {
+  /** 끌기 시작점 → 지금 포인터까지 선택 (쪽을 넘으면 쪽마다 나눠 엔진에 묻는다) */
+  const updateSelection = (a: DragPoint, b: DragPoint): Promise<void> => {
     const seq = ++selSeq.current
-    eng('selection', { page, ax: a[0], ay: a[1], bx: b[0], by: b[1] })
-      .then((r) => {
-        if (seq === selSeq.current) set({ selection: { page, quads: r.quads, text: r.text } })
+    const doc = useStore.getState().info
+    if (!doc) return Promise.resolve()
+    const reqs = dragParts(a, b, doc.pages, doc.kind)
+    const run = Promise.all(reqs.map((r) => eng('selection', r).then((result) => ({ page: r.page, result }))))
+      .then((results) => {
+        if (seq === selSeq.current) set({ selection: buildSelection(results, b.page) })
       })
       .catch(() => undefined)
+    pendingSel.current = run
+    return run
+  }
+
+  /** 끌기 중 선택 — 요청은 한 번에 하나, 그 사이 움직임은 마지막 좌표만 남긴다 */
+  const requestSelection = (a: DragPoint, b: DragPoint): void => {
+    if (selBusy.current) {
+      selQueued.current = { a, b }
+      return
+    }
+    selBusy.current = true
+    void updateSelection(a, b).finally(() => {
+      selBusy.current = false
+      const next = selQueued.current
+      selQueued.current = null
+      if (next && drag.current?.mode === 'select-text') requestSelection(next.a, next.b)
+    })
+  }
+
+  /** 마지막 포인터 위치의 쪽 좌표 (쪽 밖이면 가장 가까운 쪽) */
+  const dragEnd = (): DragPoint | null => {
+    const c = lastClient.current
+    const doc = useStore.getState().info
+    return c && doc ? pointOnPages(c.x, c.y, doc.pages) : null
+  }
+
+  const stopAutoScroll = (): void => {
+    if (autoScroll.current !== null) cancelAnimationFrame(autoScroll.current)
+    autoScroll.current = null
+  }
+
+  /** 끌다가 보기 창 위·아래 끝에 닿으면 그쪽으로 스크롤하며 선택을 늘린다 */
+  const startAutoScroll = (): void => {
+    stopAutoScroll()
+    const tick = (): void => {
+      const d = drag.current
+      const viewer = ref.current?.closest('.viewer') as HTMLElement | null
+      const c = lastClient.current
+      if (!d || d.mode !== 'select-text' || !viewer) {
+        autoScroll.current = null
+        return
+      }
+      if (c && d.moved) {
+        const r = viewer.getBoundingClientRect()
+        const top = r.top + AUTOSCROLL_EDGE
+        const bottom = r.bottom - AUTOSCROLL_EDGE
+        const over = c.y < top ? c.y - top : c.y > bottom ? c.y - bottom : 0
+        if (over !== 0) {
+          const step = Math.sign(over) * Math.min(AUTOSCROLL_MAX, 3 + Math.abs(over) * 0.45)
+          const before = viewer.scrollTop
+          viewer.scrollTop += step
+          const end = viewer.scrollTop !== before ? dragEnd() : null
+          if (end) requestSelection(d.start, end)
+        }
+      }
+      autoScroll.current = requestAnimationFrame(tick)
+    }
+    autoScroll.current = requestAnimationFrame(tick)
   }
 
   const cornerAt = (pt: [number, number], rect: Rect): Corner | null => {
@@ -248,9 +356,10 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
         return
       }
     }
-    drag.current = { mode: 'select-text', start: pt, moved: false }
-    setSelecting(true)
-    set({ selection: null })
+    drag.current = { mode: 'select-text', start: { page, x: pt[0], y: pt[1] }, startClient: { x: e.clientX, y: e.clientY }, moved: false }
+    lastClient.current = { x: e.clientX, y: e.clientY }
+    set({ selection: null, dragPage: page })
+    startAutoScroll()
   }
 
   const onPointerMove = (e: React.PointerEvent): void => {
@@ -340,21 +449,34 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
 
     // 텍스트 선택
     if (d.mode !== 'select-text') return
+    lastClient.current = { x: e.clientX, y: e.clientY }
+    if (!d.moved && Math.hypot(e.clientX - d.startClient.x, e.clientY - d.startClient.y) < DRAG_THRESHOLD) return
     d.moved = true
-    lastPoint.current = cur
     if (rafPending.current) return
     rafPending.current = true
     requestAnimationFrame(() => {
       rafPending.current = false
       const dd = drag.current
-      if (dd?.mode === 'select-text' && lastPoint.current) updateSelection(dd.start, lastPoint.current)
+      if (dd?.mode !== 'select-text') return
+      const end = dragEnd() ?? { page, x: cur[0], y: cur[1] }
+      requestSelection(dd.start, end)
     })
   }
 
   const onPointerUp = async (e: React.PointerEvent): Promise<void> => {
     const d = drag.current
     drag.current = null
-    if (d?.mode === 'select-text') setSelecting(false)
+    if (d?.mode === 'select-text') {
+      stopAutoScroll()
+      // 마지막 움직임까지 반영된 선택으로 마무리 (형광펜이 끝 몇 글자를 놓치지 않게)
+      if (d.moved) {
+        selQueued.current = null
+        await pendingSel.current // 보내 둔 요청이 끝난 뒤 마지막 좌표로 한 번 더 (가장 최신이 이긴다)
+        const end = dragEnd()
+        if (end) await updateSelection(d.start, end)
+      }
+      set({ dragPage: null })
+    }
 
     if (d?.mode === 'place-image' && placeRect) {
       const r = placeRect
@@ -392,7 +514,8 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
       : tool === 'image' && pendingImage
         ? 'crosshair'
         : 'text'
-  const selBoxes = selection && selection.page === page ? selection.quads.map((q) => quadToBox(q, zoom)) : []
+  const selPart = selectionPart(selection, page)
+  const selBoxes = selPart ? selPart.quads.map((q) => quadToBox(q, zoom)) : []
   // 텍스트는 회전/반전 비활성 — 항상 축정렬 유지(폰트/크기/색상 수정만)
   const canRotate = !!imgSel && imgSel.origData.byteLength > 0 && !imgSel.text
   const r = imgSel?.rect
@@ -402,10 +525,16 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
     <div
       ref={ref}
       className="page-view"
+      data-page={page}
       style={{ width: cssW, height: cssH, cursor: pageCursor }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={() => {
+        if (drag.current?.mode === 'select-text') set({ dragPage: null })
+        drag.current = null
+        stopAutoScroll()
+      }}
       onDoubleClick={onDoubleClick}
     >
       {url ? (
@@ -504,8 +633,8 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
         />
       ))}
 
-      {tool === 'select' && !selecting && !imgSel && !panMode && selection?.page === page && (
-        <SelectionPopup quads={selection.quads} zoom={zoom} pageWidth={cssW} />
+      {tool === 'select' && !dragging && !imgSel && !panMode && selPart && selection?.focusPage === page && (
+        <SelectionPopup quads={selPart.quads} zoom={zoom} pageWidth={cssW} />
       )}
 
       {placeRect && (

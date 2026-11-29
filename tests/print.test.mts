@@ -10,6 +10,16 @@ import {
   ORIENTATION_OPTIONS,
   type RenderedPage
 } from '../src/renderer/src/lib/print'
+import {
+  PAPERS,
+  cssPageSize,
+  faceLabel,
+  pageSizeMicrons,
+  paperSheets,
+  parseWindowsDefaultPrinter,
+  sanitizePrintJob
+} from '../src/shared/print-options'
+import { DEFAULT_PRINT_PREFS, pickPrinter, sanitizePrintPrefs } from '../src/renderer/src/lib/print-prefs'
 
 let fail = 0
 const check = (n: string, cond: boolean, d = ''): void => {
@@ -90,6 +100,43 @@ check('세로 2쪽: 용지 폭 210mm', portrait2.includes('width: 210mm') && por
 check('세로 2쪽: grid 1열', portrait2.includes('grid-template-columns: repeat(1, 1fr)'))
 
 check('방향 생략 시 기본 세로', buildPrintHtml(mk(2), 2) === portrait2)
+
+// ── v2.0 용지·흑백·양면·프린터 ──
+check('용지 6종', eq(PAPERS.map((p) => p.id), ['A4', 'A3', 'A5', 'B5', 'Letter', 'Legal']))
+check('B5 가로 = 257×182', eq(sheetSizeMm('landscape', 'B5'), { w: 257, h: 182 }))
+check('CSS 이름 있는 용지 = "A3 portrait"', cssPageSize('A3', false) === 'A3 portrait')
+check('이름 없는 용지(B5) = mm 두 개, 가로는 뒤집음', cssPageSize('B5', false) === '182mm 257mm' && cssPageSize('B5', true) === '257mm 182mm')
+check('인쇄 크기는 마이크론 세로 기준', eq(pageSizeMicrons('A4'), { width: 210000, height: 297000 }) && eq(pageSizeMicrons('Letter'), { width: 215900, height: 279400 }))
+const a3nup = buildPrintHtml(mk(4), 4, 'portrait', { paper: 'A3' })
+check('모아찍기 A3 = A3 시트', a3nup.includes('size: A3 portrait') && a3nup.includes('width: 297mm') && a3nup.includes('height: 420mm'))
+const b5single = buildPrintHtml(mk(1), 1, 'portrait', { paper: 'B5' })
+check('1쪽 B5 = B5 시트·named page', b5single.includes('@page port { size: 182mm 257mm') && b5single.includes('.sheet.port { width: 182mm; height: 257mm'))
+check('흑백이면 그림을 흑백으로', buildPrintHtml(mk(1), 1, 'portrait', { gray: true }).includes('filter: grayscale(1)') && !b5single.includes('grayscale'))
+check('용지 생략 = 예전 A4 그대로', buildPrintHtml(mk(2), 2, 'portrait', {}) === portrait2)
+
+check('종이 장 수: 단면 5면×2부 = 10장', paperSheets(5, 'simplex', 2) === 10)
+check('종이 장 수: 양면 5면×2부 = 6장', paperSheets(5, 'longEdge', 2) === 6)
+check('면 이름: 단면', faceLabel(0, 'simplex') === '1장' && faceLabel(2, 'simplex') === '3장')
+check('면 이름: 양면', faceLabel(0, 'longEdge') === '1장 앞면' && faceLabel(1, 'shortEdge') === '1장 뒷면' && faceLabel(2, 'longEdge') === '2장 앞면')
+
+const names = ['Microsoft Print to PDF', 'FUJI XEROX DocuPrint CM115/118 w (08:9B:8F)']
+const job = { deviceName: names[1], copies: 2, color: false, duplex: 'longEdge', paper: 'A4', landscape: false }
+check('올바른 인쇄 작업 통과', eq(sanitizePrintJob(job, names), job))
+check('모르는 프린터 거부', sanitizePrintJob({ ...job, deviceName: 'Evil' }, names) === null)
+check('매수 0·100·소수 거부', [0, 100, 1.5].every((c) => sanitizePrintJob({ ...job, copies: c }, names) === null))
+check('모르는 양면·용지 거부', sanitizePrintJob({ ...job, duplex: 'tumble' }, names) === null && sanitizePrintJob({ ...job, paper: 'A0' }, names) === null)
+check('객체가 아니면 거부', sanitizePrintJob('x', names) === null && sanitizePrintJob(null, names) === null)
+
+const reg = '\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows\r\n    Device    REG_SZ    FUJI XEROX DocuPrint CM115/118 w (08:9B:8F),winspool,Ne04:\r\n\r\n'
+check('윈도우 기본 프린터 이름 읽기', parseWindowsDefaultPrinter(reg) === names[1], String(parseWindowsDefaultPrinter(reg)))
+check('이름에 쉼표가 있어도', parseWindowsDefaultPrinter('    Device    REG_SZ    사무실, 2층,winspool,Ne01:') === '사무실, 2층')
+check('값이 없으면 null', parseWindowsDefaultPrinter('ERROR: 찾을 수 없음') === null)
+
+check('프린터 고르기: 지난번 것 우선', pickPrinter(names, names[0], names[1]) === names[0])
+check('프린터 고르기: 지난번 것이 없어졌으면 OS 기본', pickPrinter(names, 'Gone', names[1]) === names[1])
+check('프린터 고르기: 둘 다 없으면 첫째, 목록이 비면 null', pickPrinter(names, null, null) === names[0] && pickPrinter([], 'a', 'b') === null)
+check('인쇄 설정 기억: 모르는 값은 기본', eq(sanitizePrintPrefs({ printer: 5, color: 'sepia', duplex: 'x', paper: 'A9' }), DEFAULT_PRINT_PREFS))
+check('인쇄 설정 기억: 올바른 값 유지', eq(sanitizePrintPrefs({ printer: 'P', color: 'gray', duplex: 'shortEdge', paper: 'B5' }), { printer: 'P', color: 'gray', duplex: 'shortEdge', paper: 'B5' }))
 
 console.log(fail ? `\n${fail}건 실패` : '\n전체 통과')
 process.exit(fail ? 1 : 0)

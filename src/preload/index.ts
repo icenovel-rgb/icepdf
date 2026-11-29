@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ConvertResult, DocInfo, EngineOpName, EngineOps, MenuAction, RelaidDoc } from '../shared/types'
 import type { UpdateCheckResult } from '../shared/version'
 import type { BookRecord, EpubNote, LibrarySettings, ReadingFontOption } from '../shared/reading'
+import type { PrintJob } from '../shared/print-options'
 
 const api = {
   engine<K extends EngineOpName>(docId: number, op: K, args: EngineOps[K]['args']): Promise<EngineOps[K]['result']> {
@@ -39,9 +40,16 @@ const api = {
   chooseFolder(title: string): Promise<string | null> {
     return ipcRenderer.invoke('dialog:chooseFolder', title)
   },
-  /** 자기완결 인쇄 HTML을 숨김 창에서 인쇄 (모아찍기 미리보기와 동일 HTML) */
-  printHtml(html: string): Promise<void> {
-    return ipcRenderer.invoke('print:run', html)
+  /**
+   * 자기완결 인쇄 HTML을 숨김 창에서 인쇄 (미리보기와 동일 HTML). job이 있으면 그 프린터로 바로,
+   * 없으면 운영체제 인쇄 대화상자. 보냈으면 true, 대화상자에서 취소하면 false
+   */
+  printHtml(html: string, job?: PrintJob): Promise<boolean> {
+    return ipcRenderer.invoke('print:run', html, job)
+  },
+  /** 설치된 프린터 + 운영체제 기본 프린터 */
+  listPrinters(): Promise<{ printers: { name: string; displayName: string }[]; defaultName: string | null }> {
+    return ipcRenderer.invoke('print:printers')
   },
   ocrPage(
     docId: number,

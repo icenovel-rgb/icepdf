@@ -3,7 +3,7 @@
  * ① EPUB 읽기 글꼴: 툴바에서 고르면 두 EPUB 탭 모두 다시 나뉘고, PDF 변환에도 그 글꼴이 들어가며(다크 테마여도),
  *    재시작 후 복원, '책 기본 글꼴'로 되돌리면 원래 쪽 수
  * ② 쪽 번호 칸: 세 자리 쪽도 잘리지 않고, 비운 채 입력 → Enter로 이동(치는 도중엔 안 튐)·방향키
- * ③ 문장 카드: 배경 24개, 위쪽 따옴표 없음, 오른쪽·양쪽 정렬, 출처 정렬 따로 (캔버스 픽셀로 확인)
+ * ③ 문장 카드: 배경 44개, 위쪽 따옴표 없음, 오른쪽·양쪽 정렬, 출처 정렬 따로 (캔버스 픽셀로 확인)
  * 실제 사용자 데이터를 건드리지 않게 임시 폴더를 ICEPDF_USER_DATA 로 넘겨 띄운다.
  */
 import { _electron as electron } from 'playwright-core'
@@ -216,9 +216,9 @@ await win.evaluate(() =>
   })
 )
 await win.waitForSelector('.card-modal')
-report('배경 24개 (이미지 20 + 단색 4)', (await win.locator('.card-bg').count()) === 24)
+report('배경 44개 (이미지 40 + 단색 4)', (await win.locator('.card-bg').count()) === 44)
 const bgImages = await win.locator('.card-bg').evaluateAll((els) => els.filter((e) => e.style.backgroundImage).length)
-report('이미지 배경 20개', bgImages === 20, `${bgImages}`)
+report('이미지 배경 40개', bgImages === 40, `${bgImages}`)
 await win.locator('.card-bg[title="흰색"]').click()
 await win.locator('.card-seg button', { hasText: '정사각' }).click()
 await sleep(400)

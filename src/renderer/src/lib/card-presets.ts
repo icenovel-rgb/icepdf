@@ -1,5 +1,5 @@
 /**
- * 문장 카드 배경 프리셋 — 이미지 20장은 gpt-image(codex)로 만든 글자 없는 배경(1024×1536),
+ * 문장 카드 배경 프리셋 — 이미지 40장은 gpt-image(codex)로 만든 배경(1024×1536, 가운데에 문장 여백),
  * 나머지는 단색. ink=어울리는 글자색, shade=글자가 잘 보이게 덮는 막.
  */
 import paperCream from '../assets/cards/paper-cream.jpg'
@@ -22,6 +22,27 @@ import rainyWindow from '../assets/cards/rainy-window.jpg'
 import snowyForest from '../assets/cards/snowy-forest.jpg'
 import botanicalDark from '../assets/cards/botanical-dark.jpg'
 import tealWater from '../assets/cards/teal-water.jpg'
+// v2.0 — 전통·종이, 도시·실내, 우주·추상, 새 자연 20장
+import hanji from '../assets/cards/hanji.jpg'
+import oldPaper from '../assets/cards/old-paper.jpg'
+import koreanPattern from '../assets/cards/korean-pattern.jpg'
+import kraftPaper from '../assets/cards/kraft-paper.jpg'
+import geometric from '../assets/cards/geometric.jpg'
+import inkBloom from '../assets/cards/ink-bloom.jpg'
+import oilAbstract from '../assets/cards/oil-abstract.jpg'
+import cafeWindow from '../assets/cards/cafe-window.jpg'
+import cloudSky from '../assets/cards/cloud-sky.jpg'
+import wheatField from '../assets/cards/wheat-field.jpg'
+import frostWindow from '../assets/cards/frost-window.jpg'
+import bamboo from '../assets/cards/bamboo.jpg'
+import underwater from '../assets/cards/underwater.jpg'
+import neonRain from '../assets/cards/neon-rain.jpg'
+import chalkboard from '../assets/cards/chalkboard.jpg'
+import bookshelf from '../assets/cards/bookshelf.jpg'
+import candlelight from '../assets/cards/candlelight.jpg'
+import cityBokeh from '../assets/cards/city-bokeh.jpg'
+import aurora from '../assets/cards/aurora.jpg'
+import nebula from '../assets/cards/nebula.jpg'
 
 export interface CardBackground {
   id: string
@@ -46,6 +67,17 @@ export const CARD_BACKGROUNDS: CardBackground[] = [
   { id: 'leaf-shadow', label: '잎 그림자', src: leafShadow, color: '#efe0c6', ink: '#4a3b2c', shade: 0 },
   { id: 'snowy-forest', label: '눈 내린 숲', src: snowyForest, color: '#e4e9ee', ink: '#2e3a46', shade: 0 },
   { id: 'sand-dunes', label: '모래 언덕', src: sandDunes, color: '#e9a873', ink: '#3f2616', shade: 0 },
+  { id: 'hanji', label: '한지', src: hanji, color: '#f2e7d4', ink: '#3d3226', shade: 0 },
+  { id: 'old-paper', label: '빛바랜 종이', src: oldPaper, color: '#edc376', ink: '#3f2a14', shade: 0 },
+  { id: 'korean-pattern', label: '전통 문양', src: koreanPattern, color: '#ecd9c1', ink: '#3a2f28', shade: 0 },
+  { id: 'kraft-paper', label: '크라프트지', src: kraftPaper, color: '#c5935c', ink: '#2e1d0f', shade: 0 },
+  { id: 'geometric', label: '기하학', src: geometric, color: '#ebd9c7', ink: '#3d3550', shade: 0 },
+  { id: 'ink-bloom', label: '먹 번짐', src: inkBloom, color: '#dfdede', ink: '#1f1f1f', shade: 0 },
+  { id: 'oil-abstract', label: '유화', src: oilAbstract, color: '#e0bb90', ink: '#3a2a1c', shade: 0.1 },
+  { id: 'cafe-window', label: '카페 창가', src: cafeWindow, color: '#ad9c8a', ink: '#3b2f25', shade: 0.15 },
+  { id: 'cloud-sky', label: '뭉게구름', src: cloudSky, color: '#a1c4e2', ink: '#1f3550', shade: 0 },
+  { id: 'wheat-field', label: '황금 들판', src: wheatField, color: '#e0a67e', ink: '#3a2212', shade: 0 },
+  { id: 'frost-window', label: '성에 낀 창', src: frostWindow, color: '#8f9cb2', ink: '#1f2a3a', shade: 0.2 },
   { id: 'linen-gray', label: '리넨', src: linenGray, color: '#c9c9c9', ink: '#262626', shade: 0.12 },
   { id: 'teal-water', label: '청록 바다', src: tealWater, color: '#1fb3a6', ink: '#ffffff', shade: 0.22 },
   { id: 'lavender-field', label: '라벤더', src: lavenderField, color: '#9a7cc0', ink: '#fffaf4', shade: 0.2 },
@@ -55,6 +87,15 @@ export const CARD_BACKGROUNDS: CardBackground[] = [
   { id: 'rainy-window', label: '비 오는 창', src: rainyWindow, color: '#0d1a2e', ink: '#eef2f8', shade: 0 },
   { id: 'sea-dusk', label: '해 질 녘 바다', src: seaDusk, color: '#3b2340', ink: '#fbf3ec', shade: 0.18 },
   { id: 'botanical-dark', label: '어둠 속 꽃', src: botanicalDark, color: '#0e0f0b', ink: '#efe8da', shade: 0 },
+  { id: 'bamboo', label: '대나무 숲', src: bamboo, color: '#809379', ink: '#ffffff', shade: 0.3 },
+  { id: 'underwater', label: '물속 빛', src: underwater, color: '#146081', ink: '#f1f8fb', shade: 0.1 },
+  { id: 'neon-rain', label: '비 오는 네온', src: neonRain, color: '#445154', ink: '#f2f6f8', shade: 0.2 },
+  { id: 'chalkboard', label: '칠판', src: chalkboard, color: '#18442b', ink: '#f4f1e6', shade: 0 },
+  { id: 'bookshelf', label: '서재', src: bookshelf, color: '#3c200f', ink: '#f6ead8', shade: 0.15 },
+  { id: 'candlelight', label: '촛불', src: candlelight, color: '#4f3723', ink: '#f8eedd', shade: 0 },
+  { id: 'city-bokeh', label: '도시 야경', src: cityBokeh, color: '#212a38', ink: '#f3efe6', shade: 0 },
+  { id: 'aurora', label: '오로라', src: aurora, color: '#153941', ink: '#eef6f4', shade: 0 },
+  { id: 'nebula', label: '성운', src: nebula, color: '#1a1a34', ink: '#f1eefa', shade: 0 },
   { id: 'solid-white', label: '흰색', color: '#ffffff', ink: '#222222', shade: 0 },
   { id: 'solid-ivory', label: '아이보리', color: '#f6f1e7', ink: '#3b3229', shade: 0 },
   { id: 'solid-charcoal', label: '차콜', color: '#2b2b2e', ink: '#f2f2f2', shade: 0 },

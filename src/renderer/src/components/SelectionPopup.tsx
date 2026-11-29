@@ -5,7 +5,7 @@
 import { useStore } from '../state/store'
 import Icon from './Icon'
 import { copySelection } from '../lib/actions'
-import { addNoteFromSelection, openCard } from '../lib/reading'
+import { addNoteFromSelection, openCardFromSelection } from '../lib/reading'
 import { NOTE_COLORS } from '../../../shared/reading'
 import type { Quad } from '../../../shared/types'
 
@@ -66,7 +66,7 @@ export default function SelectionPopup({ quads, zoom, pageWidth }: Props): React
       <button className="sel-btn" title="복사 (Ctrl+C)" onClick={() => void copySelection()}>
         <Icon name="copy" size={16} />
       </button>
-      <button className="sel-btn sel-card" title="문장 카드 이미지 만들기" onClick={() => openCard(text)}>
+      <button className="sel-btn sel-card" title="문장 카드 이미지 만들기" onClick={() => openCardFromSelection()}>
         <Icon name="quote" size={16} />
       </button>
     </div>

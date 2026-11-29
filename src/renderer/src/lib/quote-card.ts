@@ -8,6 +8,8 @@ export type CardRatio = '1:1' | '4:5' | '9:16'
 export type CardAlign = 'left' | 'center' | 'right' | 'justify'
 /** 출처 정렬 (본문과 따로) */
 export type SourceAlign = 'left' | 'center' | 'right'
+/** 출처 앞 기호 — dash = "— 출처", none = 출처만 */
+export type SourceMark = 'dash' | 'none'
 
 export const CARD_ALIGNS: { id: CardAlign; label: string }[] = [
   { id: 'left', label: '왼쪽' },
@@ -21,6 +23,18 @@ export const SOURCE_ALIGNS: { id: SourceAlign; label: string }[] = [
   { id: 'center', label: '가운데' },
   { id: 'right', label: '오른쪽' }
 ]
+
+export const SOURCE_MARKS: { id: SourceMark; label: string }[] = [
+  { id: 'dash', label: '— 줄표' },
+  { id: 'none', label: '없음' }
+]
+
+/** 카드에 찍는 출처 한 줄 */
+export function sourceLine(source: string, mark: SourceMark): string {
+  const t = source.trim()
+  if (!t) return ''
+  return mark === 'dash' ? `— ${t}` : t
+}
 
 export const CARD_RATIOS: { id: CardRatio; label: string; width: number; height: number }[] = [
   { id: '1:1', label: '정사각 1:1', width: 1080, height: 1080 },
@@ -153,6 +167,8 @@ export interface CardSpec {
   maxFontSize: number
   align: CardAlign
   sourceAlign: SourceAlign
+  /** 출처 앞 줄표 (기본 dash) */
+  sourceMark: SourceMark
   text: string
   source: string
 }
@@ -245,7 +261,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, s: CardSpec): void {
     ctx.globalAlpha = 0.78
     ctx.font = fontOf(Math.round(s.width * 0.03))
     ctx.textAlign = textAlign
-    ctx.fillText(`— ${source}`, x, s.height - pad * 0.75)
+    ctx.fillText(sourceLine(source, s.sourceMark), x, s.height - pad * 0.75)
     ctx.globalAlpha = 1
   }
   ctx.restore()
