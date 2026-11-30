@@ -26,8 +26,11 @@ mac:
         - arm64
   icon: build/icon.icns
   category: public.app-category.productivity
-  # 서명 없이 배포 — 받는 사람이 우클릭→열기 또는 xattr -cr 로 실행
-  identity: null
+  # Developer ID 로 서명(키체인에서 자동 탐색) + 하드닝 런타임. 공증은 APPLE_API_KEY(.p8 경로)·
+  # APPLE_API_KEY_ID·APPLE_API_ISSUER 환경변수가 있으면 electron-builder 가 앱을 올려 staple 한다.
+  # dmg 자체의 서명·공증은 scripts/mac-release.sh 가 이어서 한다.
+  hardenedRuntime: true
+  notarize: true
 dmg:
   artifactName: ICEPDF-${version}-${arch}.dmg
 fileAssociations:
