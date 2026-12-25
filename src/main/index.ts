@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, shell } from 'e
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { registerIpc, setInitialFile } from './ipc'
+import { registerMediaIpc, stopMedia } from './media'
 import { flushLibrary, registerLibraryIpc } from './library'
 import { shutdownEngine } from './engine/proxy'
 import { isOpenableDocPath } from '../shared/doc-kind'
@@ -92,7 +93,9 @@ function buildMenu(): void {
         { label: '쪽 맞춤', accelerator: 'Ctrl+1', click: () => send('fitPage') },
         { type: 'separator' },
         { label: '그리드 보기 전환', accelerator: 'Ctrl+G', click: () => send('toggleGrid') },
-        { label: '슬라이드 보기 전환', accelerator: 'Ctrl+Shift+P', click: () => send('toggleSlide') },
+        { label: '슬라이드 보기 전환', accelerator: 'F6', click: () => send('toggleSlide') },
+        // 예전 단축키도 계속 쓸 수 있게 (숨은 항목 — 가속기는 그대로 동작)
+        { label: '슬라이드 보기 전환 (예전 단축키)', accelerator: 'Ctrl+Shift+P', visible: false, click: () => send('toggleSlide') },
         { label: '전체 화면 (툴바 숨김)', accelerator: 'Ctrl+L', click: () => send('toggleFullscreen') },
         // Tab은 렌더러가 처리 — 메뉴 가속기로 잡으면 입력칸의 Tab까지 가로챈다
         { label: '도구 숨기기/보이기', accelerator: 'Tab', registerAccelerator: false, click: () => send('toggleChrome') },
@@ -243,6 +246,7 @@ if (!gotLock) {
     registerIpc()
     registerLibraryIpc()
     registerWindowIpc()
+    registerMediaIpc()
     buildMenu()
     createWindow()
     app.on('activate', () => {
@@ -255,6 +259,7 @@ if (!gotLock) {
 
   app.on('window-all-closed', () => {
     flushLibrary()
+    stopMedia()
     shutdownEngine()
     if (process.platform !== 'darwin') app.quit()
   })

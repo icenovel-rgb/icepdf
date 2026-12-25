@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../state/store'
+import { toggleViewMode } from '../lib/view-mode'
 import Icon from './Icon'
 import OcrMenu from './OcrMenu'
 import PageInput from './PageInput'
@@ -125,8 +126,8 @@ export default function Toolbar(): React.JSX.Element {
         <button className={`tb-btn ${spread === 1 ? 'active' : ''}`} disabled={!has} onClick={() => set({ spread: 1 })} title="한쪽 보기"><Icon name="pageOne" /></button>
         <button className={`tb-btn ${spread === 2 ? 'active' : ''}`} disabled={!has} onClick={() => set({ spread: 2 })} title="두쪽 보기"><Icon name="pageTwo" /></button>
         <button className={`tb-btn ${cover ? 'active' : ''}`} disabled={!has || spread !== 2} onClick={() => set({ cover: !cover })} title="표지를 첫 장 단독으로"><Icon name="cover" /></button>
-        <button className={`tb-btn ${viewMode === 'grid' ? 'active' : ''}`} disabled={!has} onClick={() => set({ viewMode: viewMode === 'grid' ? 'scroll' : 'grid' })} title="그리드 보기 (Ctrl+G)"><Icon name="grid" /></button>
-        <button className={`tb-btn ${viewMode === 'slide' ? 'active' : ''}`} disabled={!has} onClick={() => set({ viewMode: viewMode === 'slide' ? 'scroll' : 'slide' })} title="슬라이드 보기"><Icon name="slide" /></button>
+        <button className={`tb-btn ${viewMode === 'grid' ? 'active' : ''}`} disabled={!has} onClick={() => toggleViewMode('grid')} title="그리드 보기 (Ctrl+G)"><Icon name="grid" /></button>
+        <button className={`tb-btn ${viewMode === 'slide' ? 'active' : ''}`} disabled={!has} onClick={() => toggleViewMode('slide')} title="슬라이드 보기 (F6 · Esc로 나가기)"><Icon name="slide" /></button>
       </span>
 
       {epub && (

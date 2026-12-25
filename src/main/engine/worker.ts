@@ -10,6 +10,7 @@ import { basename, dirname, join } from 'node:path'
 import * as mupdf from 'mupdf'
 import type { BookmarkItem, DocInfo, LinkInfo, Quad, ReadingFontFaces, Rect, RelaidDoc } from '../../shared/types'
 import { EPUB_PAGE } from '../../shared/doc-kind'
+import { renderMatrix, type RenderSpec } from './render-matrix'
 import { openEngineDoc, relayoutEpub, type EngineDoc } from './open'
 import { readOutline, writeOutline } from './outline'
 import { searchPages } from './search'
@@ -242,9 +243,9 @@ function dropPlain(st: DocState): void {
 }
 
 /** 쪽 하나를 PNG로 */
-function renderPage(doc: mupdf.Document, page: number, scale: number) {
+function renderPage(doc: mupdf.Document, page: number, spec: RenderSpec) {
   const p = doc.loadPage(page)
-  const pix = p.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true)
+  const pix = p.toPixmap(renderMatrix(p.getBounds(), spec), mupdf.ColorSpace.DeviceRGB, false, true)
   const png = pix.asPNG()
   const result = { png: png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength), width: pix.getWidth(), height: pix.getHeight() }
   pix.destroy()
@@ -256,14 +257,14 @@ function renderPage(doc: mupdf.Document, page: number, scale: number) {
  * 원래 색으로 렌더 (EPUB 다크·세피아로 읽는 중 인쇄할 때). 사본은 장을 그릴 때 CSS를 읽으므로
  * 렌더하는 동안 전역 CSS를 비운다(워커는 단일 스레드라 다른 연산과 섞이지 않는다).
  */
-function renderPlain(st: DocState, page: number, scale: number) {
+function renderPlain(st: DocState, page: number, spec: RenderSpec) {
   mupdf.setUserCSS(fontCss)
   try {
     if (!st.plain || st.plain.fontSize !== st.fontSize) {
       dropPlain(st)
       st.plain = { doc: openEpub(st.bytes as Uint8Array, st.fontSize as number), fontSize: st.fontSize }
     }
-    return renderPage(st.plain.doc, page, scale)
+    return renderPage(st.plain.doc, page, spec)
   } finally {
     mupdf.setUserCSS(userCss())
   }
@@ -500,11 +501,11 @@ const ops: Record<string, (docId: number, args: any) => unknown> = {
     return { path, pageCount: st.doc.countPages() }
   },
 
-  render(docId, { page, scale, plain }: { page: number; scale: number; plain?: boolean }) {
+  render(docId, { page, scale, size, plain }: { page: number; plain?: boolean } & RenderSpec) {
     const st = requireState(docId)
     // plain = 인쇄 — 다크·세피아 테마여도 종이에는 원래 색으로
-    if (plain && st.kind === 'epub' && themeCss && st.bytes) return renderPlain(st, page, scale)
-    return renderPage(st.doc, page, scale)
+    if (plain && st.kind === 'epub' && themeCss && st.bytes) return renderPlain(st, page, { scale, size })
+    return renderPage(st.doc, page, { scale, size })
   },
 
   /**

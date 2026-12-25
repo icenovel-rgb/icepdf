@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, type SelectedImage } from '../state/store'
-import { usePageImage, pageRenderScale } from '../lib/images'
+import { usePageImage } from '../lib/images'
+import { deviceSize, renderSize } from '../lib/pixel-grid'
+import { useDevicePixelRatio } from '../lib/use-dpr'
+import { useSettled } from '../lib/use-settled'
 import { eng } from '../lib/engine'
 import { hitsForPage } from '../lib/find'
 import PageCanvas from './PageCanvas'
@@ -55,6 +58,8 @@ const AUTOSCROLL_EDGE = 44
 const AUTOSCROLL_MAX = 26
 /** 이만큼(px) 움직여야 끌기로 본다 — 그냥 클릭(이미지 고르기 등)이 선택·자동 스크롤이 되지 않게 */
 const DRAG_THRESHOLD = 4
+/** 배율이 이만큼(ms) 멈춰야 새로 그린다 — 그동안은 앞 그림을 늘려 보여준다 */
+const ZOOM_SETTLE_MS = 120
 
 /** 화면 좌표 → 그 아래(없으면 가장 가까운) 쪽과 그 쪽 좌표(pt) — 쪽을 넘어 끌 때 */
 function pointOnPages(clientX: number, clientY: number, pages: PageInfo[]): DragPoint | null {
@@ -156,8 +161,12 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
   )
 
   const pageInfo = info?.pages[page]
-  const renderScale = pageRenderScale(zoom, pageInfo?.width ?? 612, pageInfo?.height ?? 792)
-  const url = usePageImage(activeDocId, page, renderScale, epoch, visible && !!pageInfo)
+  const dpr = useDevicePixelRatio()
+  const drawnZoom = useSettled(zoom, ZOOM_SETTLE_MS)
+  const pageW = pageInfo?.width ?? 612
+  const pageH = pageInfo?.height ?? 792
+  const target = renderSize(deviceSize(pageW * drawnZoom, pageH * drawnZoom, dpr))
+  const url = usePageImage(activeDocId, page, target, epoch, visible && !!pageInfo)
 
   // 페이지 하이퍼링크 로드 — 편집(epoch)으로 페이지 구성이 바뀌면 다시 가져온다.
   useEffect(() => {
@@ -538,7 +547,7 @@ export default function PageView({ page, visible, scale }: Props): React.JSX.Ele
       onDoubleClick={onDoubleClick}
     >
       {url ? (
-        <PageCanvas url={url} cssW={cssW} cssH={cssH} />
+        <PageCanvas url={url} size={deviceSize(cssW, cssH, dpr)} dpr={dpr} />
       ) : (
         <div className="page-loading">{page + 1}</div>
       )}

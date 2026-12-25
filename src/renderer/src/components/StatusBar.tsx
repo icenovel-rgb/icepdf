@@ -1,4 +1,5 @@
 import { useStore } from '../state/store'
+import MediaControl from './MediaControl'
 
 export default function StatusBar(): React.JSX.Element {
   const info = useStore((s) => s.info)
@@ -9,6 +10,7 @@ export default function StatusBar(): React.JSX.Element {
   return (
     <div className="statusbar">
       <span className="sb-path">{info?.filePath ?? ''}</span>
+      <MediaControl />
       <span className="sb-right">
         {dirty && <span className="sb-dirty" title="저장되지 않은 변경">●</span>}
         {info?.kind === 'epub' && (

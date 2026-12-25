@@ -30,6 +30,7 @@ export default function Viewer(): React.JSX.Element {
   const navSeq = useStore((s) => s.navSeq)
   const fitWidthTick = useStore((s) => s.fitWidthTick)
   const fitPageTick = useStore((s) => s.fitPageTick)
+  const activeDocId = useStore((s) => s.activeDocId)
   const set = useStore((s) => s.set)
 
   const panMode = useStore((s) => s.panMode)
@@ -120,9 +121,15 @@ export default function Viewer(): React.JSX.Element {
     el.scrollTo({ top: Math.max(0, top) })
   }, [navSeq]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 폭 맞춤 / 쪽 맞춤
+  // 폭 맞춤 / 쪽 맞춤 — 누른 뒤 한 번만. 슬라이드·그리드에서 돌아와 다시 마운트되거나
+  // 탭을 바꿨을 때 예전 맞춤이 되살아나 그 뒤에 바꾼 배율을 덮지 않게 처리한 값을 기억한다
+  const doneTicks = useRef({ docId: activeDocId, width: fitWidthTick, page: fitPageTick })
+  if (doneTicks.current.docId !== activeDocId) {
+    doneTicks.current = { docId: activeDocId, width: fitWidthTick, page: fitPageTick }
+  }
   useEffect(() => {
-    if (!fitWidthTick || !info || !containerRef.current) return
+    if (fitWidthTick === doneTicks.current.width || !info || !containerRef.current) return
+    doneTicks.current = { ...doneTicks.current, width: fitWidthTick }
     const maxRowW1 = Math.max(
       ...rows.map((r) => r.reduce((a, p) => a + slotSize(r, p).width, 0) + PAGE_GAP * (r.length - 1))
     )
@@ -131,7 +138,8 @@ export default function Viewer(): React.JSX.Element {
   }, [fitWidthTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!fitPageTick || !info || !containerRef.current) return
+    if (fitPageTick === doneTicks.current.page || !info || !containerRef.current) return
+    doneTicks.current = { ...doneTicks.current, page: fitPageTick }
     const el = containerRef.current
     const maxRowW1 = Math.max(
       ...rows.map((r) => r.reduce((a, p) => a + slotSize(r, p).width, 0) + PAGE_GAP * (r.length - 1))

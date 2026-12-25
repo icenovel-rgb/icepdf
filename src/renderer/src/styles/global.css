@@ -454,7 +454,71 @@ input {
 }
 .sb-right {
   display: flex;
+  flex: none;
   gap: 14px;
+}
+/* 음악 컨트롤러 */
+.media {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  max-width: 50%;
+  margin: 0 14px;
+}
+.media-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: #c8ccd2;
+  cursor: pointer;
+}
+.media-btn:hover:not(:disabled) {
+  background: #4a4c52;
+}
+.media-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.media-power.active {
+  color: #6aa7ff;
+}
+.media-art {
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.media-title {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #d6d9de;
+}
+.media-hint {
+  color: #888;
+  white-space: nowrap;
+}
+.media-launch,
+.media-app {
+  height: 18px;
+  padding: 0 6px;
+  background: #26272b;
+  border: 1px solid #4a4c52;
+  border-radius: 4px;
+  color: #c8ccd2;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.media-launch {
+  cursor: pointer;
 }
 .sb-dirty {
   color: #e8a33d;
@@ -517,10 +581,11 @@ input {
 }
 
 /* ── v0.2: 스프레드 행 / 사이드바 리사이즈 / 가상 썸네일 / 이미지 편집 / 드롭 ── */
+/* 가운데 맞춤에 transform을 쓰지 않는다 — 소수 픽셀 위치로 합성되어 글자가 번진다 */
 .page-row {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   display: flex;
   align-items: flex-start;
   justify-content: center;

@@ -3,6 +3,7 @@ import type { ConvertResult, DocInfo, EngineOpName, EngineOps, MenuAction, Relai
 import type { UpdateCheckResult } from '../shared/version'
 import type { BookRecord, EpubNote, LibrarySettings, ReadingFontOption } from '../shared/reading'
 import type { PrintJob } from '../shared/print-options'
+import type { MediaCommand, MediaMessage } from '../shared/media'
 
 const api = {
   engine<K extends EngineOpName>(docId: number, op: K, args: EngineOps[K]['args']): Promise<EngineOps[K]['result']> {
@@ -127,6 +128,22 @@ const api = {
   /** 드래그드롭된 File의 실제 경로 (Electron webUtils) */
   pathForFile(file: File): string {
     return webUtils.getPathForFile(file)
+  },
+  // ── 음악 컨트롤러 (Windows 전용) ──
+  mediaSupported: process.platform === 'win32',
+  mediaStart(): Promise<void> {
+    return ipcRenderer.invoke('media:start')
+  },
+  mediaStop(): Promise<void> {
+    return ipcRenderer.invoke('media:stop')
+  },
+  mediaCommand(command: MediaCommand): Promise<void> {
+    return ipcRenderer.invoke('media:command', command)
+  },
+  onMedia(handler: (msg: MediaMessage) => void): () => void {
+    const listener = (_e: unknown, msg: MediaMessage): void => handler(msg)
+    ipcRenderer.on('media:message', listener)
+    return () => ipcRenderer.removeListener('media:message', listener)
   },
   onMenuAction(handler: (action: MenuAction) => void): () => void {
     const listener = (_e: unknown, action: MenuAction): void => handler(action)

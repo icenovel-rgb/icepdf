@@ -127,7 +127,11 @@ export interface EngineOps {
   open: { args: { path: string }; result: DocInfo }
   docInfo: { args: Record<string, never>; result: DocInfo }
   /** plain = EPUB 읽기 테마와 상관없이 원래 색 (인쇄용) */
-  render: { args: { page: number; scale: number; plain?: boolean }; result: RenderResult }
+  /** scale(배율) 또는 size(정확한 픽셀 크기 — 화면에 1:1로 그릴 때) */
+  render: {
+    args: { page: number; scale?: number; size?: { w: number; h: number }; plain?: boolean }
+    result: RenderResult
+  }
   selection: {
     /** fromStart/toEnd = 쪽 처음/끝부터 (읽는 순서의 첫/마지막 글자 — 쪽을 넘는 선택) */
     args: { page: number; ax: number; ay: number; bx: number; by: number; trim?: MarginTrim; fromStart?: boolean; toEnd?: boolean }

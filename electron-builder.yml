@@ -13,6 +13,9 @@ extraResources:
     to: build/icon.ico
   - from: build/icon.icns
     to: build/icon.icns
+  # 음악 컨트롤러 보조 스크립트 (Windows 미디어 제어)
+  - from: build/media-control.ps1
+    to: build/media-control.ps1
 # kordoc의 OCR 전용 선택 의존성은 afterPack에서 제거 (files 제외 패턴은 node_modules 수집에 미적용)
 afterPack: build/after-pack.cjs
 win:

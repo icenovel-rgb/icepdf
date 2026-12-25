@@ -5,6 +5,7 @@ import TabBar from './components/TabBar'
 import Viewer from './components/Viewer'
 import GridView from './components/GridView'
 import SlideView from './components/SlideView'
+import { toggleViewMode } from './lib/view-mode'
 import ThumbnailPanel from './components/ThumbnailPanel'
 import BookmarkPanel from './components/BookmarkPanel'
 import StatusBar from './components/StatusBar'
@@ -132,10 +133,10 @@ function handleMenuAction(action: MenuAction): void {
       s.set({ fitPageTick: s.fitPageTick + 1 })
       break
     case 'toggleGrid':
-      s.set({ viewMode: s.viewMode === 'grid' ? 'scroll' : 'grid' })
+      toggleViewMode('grid')
       break
     case 'toggleSlide':
-      s.set({ viewMode: s.viewMode === 'slide' ? 'scroll' : 'slide' })
+      toggleViewMode('slide')
       break
     case 'toggleSidebar':
       s.set({ sidebar: s.sidebar ? null : 'thumbnails' })
@@ -363,6 +364,7 @@ export default function App(): React.JSX.Element {
         if (s.findOpen) closeFind()
         else if (s.fullscreen || s.chromeHidden) exitChrome()
         else if (s.selectedImage) deselectImage()
+        else if (slide && !s.selection && !s.pendingImage && s.tool !== 'image') toggleViewMode('slide')
         else s.set({ selection: null, pendingImage: null, tool: s.tool === 'image' ? 'select' : s.tool })
       } else if (slide && (e.key === 'ArrowRight' || e.key === 'ArrowDown') && s.info) {
         e.preventDefault()
